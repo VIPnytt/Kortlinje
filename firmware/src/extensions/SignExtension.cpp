@@ -76,7 +76,7 @@ void SignExtension::onReceive(JsonObjectConst payload, std::string_view source)
     if (payload["bitmap"].is<JsonArrayConst>())
     {
         const JsonArrayConst _bitmap{payload["bitmap"].as<JsonArrayConst>()};
-        if (!_bitmap.isNull() && _bitmap.size() > 0U && _bitmap.size() <= Display::grid::rows)
+        if (!_bitmap.isNull() && _bitmap.size() != 0U && _bitmap.size() <= Display::grid::rows)
         {
             bitmap.fill(0U);
             size_t row{(Display::grid::rows - _bitmap.size()) / 2U};

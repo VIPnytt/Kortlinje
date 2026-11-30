@@ -3,7 +3,7 @@
 #include "services/DisplayService.h"
 
 #include <algorithm>
-#include <api\Common.h>
+#include <api/Common.h>
 #include <array>
 
 GameOfLifeMode::~GameOfLifeMode() { cancel_repeating_timer(&timer); }
@@ -33,11 +33,11 @@ void GameOfLifeMode::handle()
     active = 0U;
     for (uint8_t x{0U}; x < Display::grid::columns; ++x)
     {
-        const uint8_t xStart{static_cast<uint8_t>(x > 0U ? x - 1U : 0U)};
+        const uint8_t xStart{static_cast<uint8_t>(x != 0U ? x - 1U : 0U)};
         const uint8_t xEnd{static_cast<uint8_t>(std::min<uint8_t>(x + 1U, Display::grid::maxX))};
         for (uint8_t y{0U}; y < Display::grid::rows; ++y)
         {
-            const uint8_t yStart{static_cast<uint8_t>(y > 0U ? y - 1U : 0U)};
+            const uint8_t yStart{static_cast<uint8_t>(y != 0U ? y - 1U : 0U)};
             const uint8_t yEnd{static_cast<uint8_t>(std::min<uint8_t>(y + 1U, Display::grid::maxY))};
             uint8_t count{0U};
             for (uint8_t _x{xStart}; _x <= xEnd; ++_x)

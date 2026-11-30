@@ -2,7 +2,7 @@
 
 #include "services/DisplayService.h"
 
-#include <api\Common.h>
+#include <api/Common.h>
 
 EqualizerMode::~EqualizerMode() { cancel_repeating_timer(&timer); }
 

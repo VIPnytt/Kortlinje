@@ -2,7 +2,7 @@
 
 #include "services/DisplayService.h"
 
-#include <api\Common.h>
+#include <api/Common.h>
 
 GrainMode::~GrainMode() { cancel_repeating_timer(&timer); }
 

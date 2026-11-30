@@ -1,6 +1,6 @@
 #include "modes/FireworkMode.h"
 
-#include <api\Common.h>
+#include <api/Common.h>
 
 FireworkMode::~FireworkMode() { stopAlarm(); }
 

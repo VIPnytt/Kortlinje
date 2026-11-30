@@ -1,6 +1,6 @@
 #include "modes/StarsMode.h"
 
-#include <api\Common.h>
+#include <api/Common.h>
 
 StarsMode::~StarsMode() { cancel_repeating_timer(&timer); }
 

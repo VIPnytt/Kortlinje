@@ -270,7 +270,7 @@ void WebSocketHandler::pollFrames(uint8_t clientId)
                     sendCloseAndDrop(clientId, 1'009U);
                     return;
                 }
-                if (slot.framePayloadLen > 0ULL)
+                if (slot.framePayloadLen != 0ULL)
                 {
                     slot.messageBuffer.reserve(slot.messageBuffer.size() + static_cast<size_t>(slot.framePayloadLen));
                 }
@@ -538,7 +538,7 @@ bool WebSocketHandler::sendFrame(Slot &slot, uint8_t opcode, const ByteT *data, 
     {
         return false;
     }
-    if (len > 0U && slot.client.write(data, len) != len)
+    if (len != 0U && slot.client.write(data, len) != len)
     {
         return false;
     }

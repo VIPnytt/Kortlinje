@@ -184,7 +184,7 @@ void DisplayService::fillBits(size_t offset, size_t count, bool lit)
 {
     size_t word{offset >> 5U};
     size_t bit{offset & 31U};
-    while (count > 0U)
+    while (count != 0U)
     {
         const size_t take{std::min<size_t>(count, 32U - bit)};
         const uint32_t mask{(take == 32U ? ~0U : ((0b1U << take) - 1U)) << bit};
@@ -267,9 +267,9 @@ void DisplayService::flush()
         std::memcpy(&buffer[chip][9U], &tail[chip], 7U);
     }
     const uint32_t symbols{frame.back() >> (Display::grid::pixels & 31U)};
-    buffer[0U][15U] |= static_cast<uint8_t>((symbols & 0b00'0011U) << 6U);
-    buffer[1U][15U] |= static_cast<uint8_t>(((symbols & 0b00'0100U) << 4U) | ((symbols & 0b01'0000U) << 3U));
-    buffer[2U][15U] |= static_cast<uint8_t>(((symbols & 0b00'1000U) << 3U) | ((symbols & 0b10'0000U) << 2U));
+    buffer[0U][15U] |= static_cast<uint8_t>((symbols & 0b11U) << 6U);
+    buffer[1U][15U] |= static_cast<uint8_t>(((symbols & 0b100U) << 4U) | ((symbols & 0b1'0000U) << 3U));
+    buffer[2U][15U] |= static_cast<uint8_t>(((symbols & 0b1000U) << 3U) | ((symbols & 0b10'0000U) << 2U));
     for (size_t chip{0U}; chip < chips; ++chip)
     {
         uint16_t dirtyGrids{0U};
