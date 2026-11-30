@@ -7,12 +7,13 @@ import { Icon } from "../components/Icon";
 import { Toast } from "../components/Toast";
 import { Tooltip } from "../components/Tooltip";
 import { WebSocketWS } from "../extensions/WebSocket";
-import { SidebarSection } from "../extensions/WebUI";
+import { SidebarSection } from "../extensions/WebUi";
 import { name as DisplayName, DisplayPower } from "../services/Display";
 import { ModesMode, name as ModesName } from "../services/Modes";
 
 export const name = "Countdown";
 
+const [getActive, setActive] = createSignal<boolean>(false);
 const [getMinutes, setMinutes] = createSignal<number>(
   parseInt(Cookies.get(`${name}.minutes`) ?? "10", 10),
 );
@@ -35,21 +36,36 @@ export const receiver = (json: { event?: string; timestamp?: string }) => {
   json?.timestamp !== undefined && setTimestamp(json.timestamp);
 };
 
+let timer: ReturnType<typeof setTimeout> | undefined;
+
 const { toast } = Toast();
+
+const clearCountdown = () => {
+  if (timer !== undefined) {
+    clearTimeout(timer);
+    timer = undefined;
+  }
+  setActive(false);
+};
 
 const event = (action: string) => {
   switch (action) {
     case "done":
+      clearCountdown();
       toast(`${name} ended`, 60e3);
       break;
   }
 };
 
+const formatDuration = (minutes = getMinutes(), seconds = getSeconds()) =>
+  `${minutes}:${seconds.toString().padStart(2, "0")}`;
+
 const handleRelative = (minutes = getMinutes(), seconds = getSeconds()) => {
+  const duration = minutes * 60 + seconds;
   WebSocketWS.send(
     JSON.stringify({
       [name]: {
-        time: minutes * 60 + seconds,
+        time: duration,
       },
       ...(!DisplayPower() && {
         [DisplayName]: {
@@ -63,7 +79,8 @@ const handleRelative = (minutes = getMinutes(), seconds = getSeconds()) => {
       }),
     }),
   );
-  toast(`${name} started`);
+  startCountdown(duration * 1_000);
+  toast(`${formatDuration(minutes, seconds)} ${name.toLowerCase()} started`);
   Cookies.set(`${name}.minutes`, minutes.toString(), {
     expires: 365,
   });
@@ -111,6 +128,13 @@ const handleAbsoluteInput = (timestamp: string, send = false) => {
   setSeconds(totalMinutes > 99 ? 59 : 0);
   setTimestamp(target.toString());
   if (send) {
+    let remainingSeconds = Temporal.Now.plainTimeISO().until(target, {
+      largestUnit: "seconds",
+    }).seconds;
+    if (remainingSeconds <= 0) {
+      remainingSeconds += 86_400;
+    }
+    startCountdown(remainingSeconds * 1_000);
     WebSocketWS.send(
       JSON.stringify({
         [name]: {
@@ -121,27 +145,38 @@ const handleAbsoluteInput = (timestamp: string, send = false) => {
   }
 };
 
+const startCountdown = (durationMs: number) => {
+  clearCountdown();
+  if (durationMs > 0) {
+    setActive(true);
+    timer = setTimeout(() => {
+      timer = undefined;
+      setActive(false);
+    }, durationMs);
+  }
+};
+
 export const Actions: Component = () => (
   <div class="action">
     <a href={`#/${ModesName.toLowerCase()}/${name.toLowerCase()}`}>
       <Icon class="mr-2" path={mdiTimerSand} />
       {name}
     </a>
-    <Tooltip text={`Start ${name.toLowerCase()}`}>
+    <Tooltip text={`Start ${formatDuration()} ${name.toLowerCase()}`}>
       <button
-        class={`w-full ${ModesMode() === name ? "action-activated" : "action-deactivated"}`}
-        disabled={ModesMode() === name}
+        class={`w-full ${getActive() ? "action-activated" : "canvas-action-neutral"}`}
+        disabled={getActive() || (!getMinutes() && !getSeconds())}
         onClick={() => handleRelative()}
         type="button"
       >
-        <Icon path={ModesMode() === name ? mdiTimerSandComplete : mdiTimerSand} />
+        <Icon path={getActive() ? mdiTimerSandComplete : mdiTimerSand} />
       </button>
     </Tooltip>
   </div>
 );
 
 export const Link: Component = () => (
-  <Tooltip text="Countdown timer">
+  <Tooltip text={`${name} timer`}>
     <a class="link" href={`#/${ModesName.toLowerCase()}/${name.toLowerCase()}`}>
       <Icon class="mr-2" path={mdiTimerSand} />
       {name}

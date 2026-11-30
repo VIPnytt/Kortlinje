@@ -19,7 +19,7 @@ private:
         std::string mode{};
     };
 
-    static inline bool enabled{false};
+    static inline bool playing{false};
 
     static inline size_t step{0U};
 
@@ -52,7 +52,7 @@ public:
     void onHomeAssistant(JsonDocument &discovery, std::string_view unique) override;
     void onReceive(JsonObjectConst payload, std::string_view source) override;
 
-    static void setEnabled(bool enable);
+    static void setPlay(bool play);
 
-    [[nodiscard]] static bool getEnabled();
+    [[nodiscard]] static bool isPlaying();
 };

@@ -15,7 +15,7 @@ import { Icon } from "../components/Icon";
 import { Toast } from "../components/Toast";
 import { Tooltip } from "../components/Tooltip";
 import { WebSocketWS } from "../extensions/WebSocket";
-import { SidebarSection } from "../extensions/WebUI";
+import { SidebarSection } from "../extensions/WebUi";
 import { DisplayColumns, DisplayRows } from "../services/Display";
 
 export const name = "Draw";
@@ -199,6 +199,7 @@ export const Main: Component = () => {
         </header>
         <div>
           <Canvas
+            interactive={true}
             onFrame={handleFrame}
             onPixel={handlePixel}
             pixels={getFrame() || new Array(DisplayColumns * DisplayRows).fill(false)}

@@ -16,7 +16,7 @@ else:
     from SCons.Script import COMMAND_LINE_TARGETS
 
 
-class WebUI:
+class WebUi:
     NAME: typing.Literal["Web UI"] = "Web UI"
     path: typing.Final[pathlib.Path] = pathlib.Path("webui")
     project: "Kortlinje"
@@ -97,17 +97,17 @@ class WebUI:
     def clean() -> None:
         """Remove generated web app files and dependencies from the project."""
         for file in (
-            WebUI.path / "src" / "constants" / "secrets.ts",
-            WebUI.path / "src" / "constants" / "version.ts",
+            WebUi.path / "src" / "constants" / "secrets.ts",
+            WebUi.path / "src" / "constants" / "version.ts",
         ):
             if file.is_file():
                 file.unlink()
                 print(f"Removing {file}")
-        if (dist := WebUI.path / "dist").is_dir():
+        if (dist := WebUi.path / "dist").is_dir():
             for file in dist.iterdir():
                 if file.is_file():
                     file.unlink()
                     print(f"Removing {file}")
-        if (node_modules := WebUI.path / "node_modules").exists():
+        if (node_modules := WebUi.path / "node_modules").exists():
             shutil.rmtree(node_modules, ignore_errors=True)
             print(f"Removing {node_modules}")

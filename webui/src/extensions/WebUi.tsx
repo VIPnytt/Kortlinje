@@ -1,22 +1,21 @@
-import { mdiClockDigital, mdiDockLeft, mdiHome, mdiMenu, mdiWindowClose } from "@mdi/js";
+import { mdiDockLeft, mdiHome, mdiMenu, mdiWindowClose } from "@mdi/js";
 import type { JSX } from "@solidjs/web";
 import { type Component, createEffect, createSignal, Match, onSettled, Switch } from "solid-js";
 
-import { Canvas } from "../components/Canvas";
 import { Icon } from "../components/Icon";
 import { ToastProvider } from "../components/Toast";
-import { Tooltip } from "../components/Tooltip";
-import { DEVICE_HOSTNAME, DEVICE_NAME } from "../constants/secrets";
-import { VERSION } from "../constants/version";
+import { DEVICE_HOSTNAME } from "../constants/secrets";
 import {
   name as ConnectivityName,
   SidebarSecondaryComponent as ConnectivitySecondarySidebarComponent,
   MainThird as ConnectivityThird,
   SidebarThird as ConnectivityThirdSidebar,
 } from "../services/Connectivity";
+import { Link as DeviceLink, MainSecondary as DeviceMainSecondary } from "../services/Device";
 import {
   DisplayColumns,
-  Main as DisplayMain,
+  DisplayFrameSet,
+  MainSleep as DisplayMainSleep,
   DisplayPower,
   DisplayRows,
   Sidebar as DisplaySidebar,
@@ -40,12 +39,11 @@ import { WebSocketmessages, WebSocketState, WebSocketWS } from "./WebSocket";
 
 export const name = "Web UI";
 
-const [getFrame, setFrame] = createSignal<boolean[]>();
 const [getHash, setHash] = createSignal<string>(location.hash);
 const [getSidebar, setSidebar] = createSignal<boolean>(true);
 
-export const WebUISidebar = getSidebar;
-export const WebUISidebarSet = setSidebar;
+export const WebUiSidebar = getSidebar;
+export const WebUiSidebarSet = setSidebar;
 
 const onChange = () => setHash(location.hash);
 
@@ -54,12 +52,12 @@ export const receiver = (bytes: Uint8Array) => {
   for (let idx = 0; idx < DisplayColumns * DisplayRows; ++idx) {
     pixels[idx] = ((bytes[idx >> 3] >> (idx & 7)) & 1) === 1;
   }
-  setFrame(pixels);
+  DisplayFrameSet(pixels);
 };
 
-export const WebUIPath = () => getHash().replace(/^#/, "") || "/";
+export const WebUiPath = () => getHash().replace(/^#/, "") || "/";
 
-export const WebUI: Component = () => {
+export const WebUi: Component = () => {
   createEffect(
     () => !DisplayPower() && !getSidebar(),
     (shouldOpen) => {
@@ -80,13 +78,13 @@ export const WebUI: Component = () => {
         <Switch
           fallback={
             <>
-              {WebUIPath() === "/" ? <Primary /> : <Secondary />}
+              {WebUiPath() === "/" ? <Primary /> : <Secondary />}
               {(DisplayPower() || !getSidebar()) && <Toggle />}
             </>
           }
         >
           <Match when={WebSocketState() !== WebSocketWS.OPEN}>
-            <MainSecondary />
+            <DeviceMainSecondary />
           </Match>
         </Switch>
       </ToastProvider>
@@ -99,7 +97,7 @@ const Primary: Component = () => (
     main={
       <Switch fallback={<ModesMain />}>
         <Match when={!DisplayPower()}>
-          <DisplayMain />
+          <DisplayMainSleep />
         </Match>
       </Switch>
     }
@@ -116,14 +114,14 @@ const Primary: Component = () => (
 const Secondary: Component = () => (
   <Layout
     main={
-      <Switch fallback={<MainSecondary />}>
-        <Match when={WebUIPath().startsWith(`/${ConnectivityName.toLowerCase()}`)}>
+      <Switch fallback={<DeviceMainSecondary />}>
+        <Match when={WebUiPath().startsWith(`/${ConnectivityName.toLowerCase()}`)}>
           <ConnectivityThird />
         </Match>
-        <Match when={WebUIPath().startsWith(`/${ExtensionsName.toLowerCase()}`)}>
+        <Match when={WebUiPath().startsWith(`/${ExtensionsName.toLowerCase()}`)}>
           <ExtensionsThird />
         </Match>
-        <Match when={WebUIPath().startsWith(`/${ModesName.toLowerCase()}`)}>
+        <Match when={WebUiPath().startsWith(`/${ModesName.toLowerCase()}`)}>
           <ModesThird />
         </Match>
       </Switch>
@@ -143,13 +141,13 @@ const Secondary: Component = () => (
             </>
           }
         >
-          <Match when={WebUIPath().startsWith(`/${ConnectivityName.toLowerCase()}`)}>
+          <Match when={WebUiPath().startsWith(`/${ConnectivityName.toLowerCase()}`)}>
             <ConnectivityThirdSidebar />
           </Match>
-          <Match when={WebUIPath().startsWith(`/${ExtensionsName.toLowerCase()}`)}>
+          <Match when={WebUiPath().startsWith(`/${ExtensionsName.toLowerCase()}`)}>
             <ExtensionsThirdSidebar />
           </Match>
-          <Match when={WebUIPath().startsWith(`/${ModesName.toLowerCase()}`)}>
+          <Match when={WebUiPath().startsWith(`/${ModesName.toLowerCase()}`)}>
             <ModesThirdSidebar />
           </Match>
         </Switch>
@@ -159,28 +157,13 @@ const Secondary: Component = () => (
   />
 );
 
-export const Main: Component = () => (
-  <div class="bg-contrast-light dark:bg-contrast-dark main">
-    <div class="shrink-0 snap-center">
-      <Canvas
-        disabled={true}
-        pixels={getFrame() || new Array(DisplayColumns * DisplayRows).fill(false)}
-      />
-    </div>
-  </div>
-);
-
-export const MainSecondary: Component = () => (
-  <MainComponent icon={mdiClockDigital} title={DEVICE_NAME} />
-);
-
 const Home: Component = () => (
   <>
-    {WebUIPath() === "/" ? <ExtensionsFooter /> : <Footer />}
+    {WebUiPath() === "/" ? <ExtensionsFooter /> : <Footer />}
     <div class="hr mt-3 mx-0 pt-3">
-      <a class="link" href={`#/${WebUIPath() === "/" ? "menu" : ""}`}>
-        <Icon class="mr-2" path={WebUIPath() === "/" ? mdiMenu : mdiHome} />
-        {WebUIPath() === "/" ? "Menu" : "Home"}
+      <a class="link" href={`#/${WebUiPath() === "/" ? "menu" : ""}`}>
+        <Icon class="mr-2" path={WebUiPath() === "/" ? mdiMenu : mdiHome} />
+        {WebUiPath() === "/" ? "Menu" : "Home"}
       </a>
     </div>
   </>
@@ -189,20 +172,7 @@ const Home: Component = () => (
 const Footer: Component = () => (
   <>
     <div class="hr mb-3 mt-auto" />
-    <div class="link">
-      <a class="flex-1" href="https://github.com/VIPnytt/Kortlinje" rel="noopener" target="_blank">
-        <Icon class="mr-2" path={mdiClockDigital} />
-        Kortlinje
-      </a>
-      <a
-        class="text-content-alt-light dark:text-content-alt-dark flex-none"
-        href="https://github.com/VIPnytt/Kortlinje/releases/latest"
-        rel="noopener"
-        target="_blank"
-      >
-        <Tooltip text="Release notes">{VERSION}</Tooltip>
-      </a>
-    </div>
+    <DeviceLink />
   </>
 );
 

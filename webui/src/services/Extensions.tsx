@@ -1,4 +1,4 @@
-import { mdiBriefcase } from "@mdi/js";
+import { mdiBriefcaseVariantOutline } from "@mdi/js";
 import { type Component, Match, Switch } from "solid-js";
 
 import { Icon } from "../components/Icon";
@@ -8,7 +8,9 @@ import {
   name as ExtensionAlarmName,
   MainThird as ExtensionAlarmThird,
 } from "../extensions/Alarm";
+import { Actions as ExtensionClimateActions } from "../extensions/Climate";
 import {
+  Actions as ExtensionMessageActions,
   Link as ExtensionMessageLink,
   name as ExtensionMessageName,
   MainThird as ExtensionMessageThird,
@@ -36,11 +38,8 @@ import {
   name as ExtensionPlaylistName,
   MainThird as ExtensionPlaylistThird,
 } from "../extensions/Playlist";
-import {
-  SidebarSectionSecondary,
-  MainSecondary as WebUIMain,
-  WebUIPath,
-} from "../extensions/WebUI";
+import { SidebarSectionSecondary, WebUiPath } from "../extensions/WebUi";
+import { MainSecondary as DeviceMainSecondary } from "./Device";
 import { name as ExtensionsName } from "./Extensions";
 
 export const name = "Extensions";
@@ -48,7 +47,9 @@ export const name = "Extensions";
 export const Footer: Component = () => (
   <>
     <div class="hr mt-auto mb-3" />
-    <ExtensionAlarmActions />
+    <div class="space-y-3">
+      <ExtensionClimateActions />
+    </div>
   </>
 );
 
@@ -56,12 +57,12 @@ export const SidebarSecondary: Component = () => (
   <SidebarSectionSecondary title={name}>
     <div class="space-y-3">
       <ExtensionAlarmActions />
-      <ExtensionMessageLink />
+      <ExtensionMessageActions />
       <ExtensionMirrorActions />
       <ExtensionPhotocellActions />
       <ExtensionPlaylistActions />
       <a class="link" href={`#/${name.toLowerCase()}`}>
-        <Icon class="mr-2" path={mdiBriefcase} />
+        <Icon class="mr-2" path={mdiBriefcaseVariantOutline} />
         More {name.toLowerCase()}...
       </a>
     </div>
@@ -69,39 +70,39 @@ export const SidebarSecondary: Component = () => (
 );
 
 export const MainThird: Component = () => (
-  <Switch fallback={<WebUIMain />}>
+  <Switch fallback={<DeviceMainSecondary />}>
     <Match
-      when={WebUIPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionAlarmName.toLowerCase()}`}
+      when={WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionAlarmName.toLowerCase()}`}
     >
       <ExtensionAlarmThird />
     </Match>
     <Match
       when={
-        WebUIPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionMessageName.toLowerCase()}`
+        WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionMessageName.toLowerCase()}`
       }
     >
       <ExtensionMessageThird />
     </Match>
     <Match
-      when={WebUIPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionMirrorName.toLowerCase()}`}
+      when={WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionMirrorName.toLowerCase()}`}
     >
       <ExtensionMirrorThird />
     </Match>
     <Match
-      when={WebUIPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionOtaName.toLowerCase()}`}
+      when={WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionOtaName.toLowerCase()}`}
     >
       <ExtensionOtaThird />
     </Match>
     <Match
       when={
-        WebUIPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionPhotocellName.toLowerCase()}`
+        WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionPhotocellName.toLowerCase()}`
       }
     >
       <ExtensionPhotocellThird />
     </Match>
     <Match
       when={
-        WebUIPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionPlaylistName.toLowerCase()}`
+        WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionPlaylistName.toLowerCase()}`
       }
     >
       <ExtensionPlaylistThird />

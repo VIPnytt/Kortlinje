@@ -1,44 +1,36 @@
-.program climate_sampler
+.program climate
+.side_set 1
 change:
-    push   noblock
-    mov    isr, y
-    push   noblock
-    mov    osr, y
-    irq    nowait 2
+    push   noblock         side 0
+    mov    osr, y          side 0
 .wrap_target
-    wait   1 irq, 4
-    set    pins, 1
-    wait   1 pin, 0
-    wait   0 pin, 0               [31]
-    wait   1 pin, 0
-    set    y, 31
-payload:
-    wait   0 pin, 0               [15]
-    in     pins, 1
-    wait   1 pin, 0
-    jmp    y--, payload
-    mov    y, isr
-    set    x, 7
-check:
-    wait   0 pin, 0               [15]
-    in     pins, 1
-    wait   1 pin, 0
-    jmp    x--, check
-    set    pins, 0
-    mov    x, osr
-    jmp    x != y, change
-.wrap
-
-.program climate_pacer
-hung:
-    irq    nowait 3
-.wrap_target
-    set    x, 31
-outer:
-    set    y, 31
-inner:
-    jmp    y--, inner             [31]
-    jmp    x--, outer             [31]
-    jmp    pin, hung
-    irq    nowait 4
+abort:
+    mov    isr, ~null      side 0
+    in     null, 17        side 0
+    mov    x, ::isr        side 0
+rest:
+    jmp    x--, rest       side 0 [15]
+public start:
+    set    y, 20           side 1
+    mov    isr, y          side 1
+    in     null, 1         side 1
+    mov    y, isr          side 1
+    in     null, 9         side 1
+    mov    x, isr          side 1
+wait_hi:
+    jmp    pin, check_lo   side 1
+    jmp    x--, wait_hi    side 1
+    jmp    abort           side 1
+wait_lo:
+    jmp    x--, check_lo   side 1
+    jmp    abort           side 1
+check_lo:
+    jmp    pin, wait_lo    side 1
+    nop                    side 1 [15]
+    nop                    side 1 [15]
+    in     pins, 1         side 1
+    jmp    y--, wait_hi    side 1
+    mov    y, isr          side 0
+    mov    x, osr          side 0
+    jmp    x != y, change  side 0
 .wrap

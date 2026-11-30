@@ -1,9 +1,9 @@
 import { type Component, createEffect, onSettled } from "solid-js";
-import { WebUISidebar } from "../extensions/WebUI";
+import { WebUiSidebar } from "../extensions/WebUi";
 import { DisplayColumns, DisplayRows } from "../services/Display";
 
 export const Canvas: Component<{
-  disabled?: boolean;
+  interactive?: boolean;
   pixels: boolean[];
   onFrame?: (data: boolean[]) => void;
   onPixel?: (x: number, y: number, lit: boolean) => void;
@@ -82,7 +82,7 @@ export const Canvas: Component<{
   };
 
   const handleEvent = (e: PointerEvent) => {
-    if (canvasRef && !props.disabled) {
+    if (canvasRef && props.interactive) {
       const rect = canvasRef.getBoundingClientRect();
       const _x = Math.floor(
         ((e.clientX - rect.left) * canvasRef.width) /
@@ -104,7 +104,7 @@ export const Canvas: Component<{
   };
 
   const handleDown = (e: PointerEvent) => {
-    if (props.disabled) {
+    if (!props.interactive) {
       return;
     }
     e.preventDefault();
@@ -120,7 +120,7 @@ export const Canvas: Component<{
   };
 
   const handleMove = (e: PointerEvent) => {
-    if (!isDrawing || props.disabled) {
+    if (!props.interactive || !isDrawing) {
       return;
     }
     e.preventDefault();
@@ -145,7 +145,7 @@ export const Canvas: Component<{
 
   return (
     <div
-      class={`bg-black flex-none inline-block max-h-[calc((100vh-(--spacing(32)))*0.9)] mx-auto p-2.5 relative shrink-0 w-full ${WebUISidebar() ? "max-w-[calc((100vw-(--spacing(80)))*0.9)]" : "max-w-[90vw]"}`}
+      class={`bg-black flex-none inline-block max-h-[calc((100vh-(--spacing(32)))*0.9)] mx-auto p-2.5 relative shrink-0 w-full ${WebUiSidebar() ? "max-w-[calc((100vw-(--spacing(80)))*0.9)]" : "max-w-[90vw]"}`}
       ref={(div) => {
         divRef = div;
       }}

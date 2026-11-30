@@ -5,6 +5,7 @@
 
 #include <array>
 #include <pico/time.h>
+#include <string_view>
 
 class EqualizerMode final : public ModeModule
 {

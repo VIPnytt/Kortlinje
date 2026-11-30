@@ -18,23 +18,21 @@ interface Item {
 const [getDuration, setDuration] = createSignal<number>(
   parseInt(Cookies.get(`${name}.duration`) || "60", 10),
 );
-const [getEnabled, setEnabled] = createSignal<boolean>(false);
 const [getSchedule, setSchedule] = createSignal<Item[]>([]);
+const [isPlaying, setPlay] = createSignal<boolean>(false);
 
-export const PlaylistEnabled = getEnabled;
-
-export const receiver = (json: { enabled?: boolean; schedule?: Item[] }) => {
-  json?.enabled !== undefined && setEnabled(json.enabled);
+export const receiver = (json: { play?: boolean; schedule?: Item[] }) => {
+  json?.play !== undefined && setPlay(json.play);
   json?.schedule !== undefined && setSchedule(json.schedule);
 };
 
-const handleEnable = () => {
-  const enable = !getEnabled();
-  setEnabled(enable);
+const handlePlay = () => {
+  const playing = !isPlaying();
+  setPlay(playing);
   WebSocketWS.send(
     JSON.stringify({
       [name]: {
-        enabled: enable,
+        play: playing,
         schedule: getSchedule(),
       },
     }),
@@ -47,24 +45,28 @@ export const Actions: Component = () => (
       <Icon class="mr-2" path={mdiPlaylistPlay} />
       {name}
     </a>
-    <Tooltip text={`${getEnabled() ? "Stop" : "Play"} ${name.toLowerCase()}`}>
+    <Tooltip
+      text={`${isPlaying() ? "Stop" : "Play"} ${name.toLowerCase()} of ${getSchedule().length} ${ModesName.toLowerCase()}`}
+    >
       <button
-        class={`w-full ${getEnabled() ? "action-activated" : "action-deactivated"}`}
+        class={`w-full ${isPlaying() ? "action-activated" : "action-deactivated"}`}
         disabled={!getSchedule().length}
-        onClick={handleEnable}
+        onClick={handlePlay}
         type="button"
       >
-        <Icon path={getEnabled() ? mdiStop : mdiPlay} />
+        <Icon path={isPlaying() ? mdiStop : mdiPlay} />
       </button>
     </Tooltip>
   </div>
 );
 
 export const Link: Component = () => (
-  <a class="link" href={`#/${ExtensionsName.toLowerCase()}/${name.toLowerCase()}`}>
-    <Icon class="mr-2" path={mdiPlaylistPlay} />
-    {name}
-  </a>
+  <Tooltip text={`Schedule ${ModesName.toLowerCase()}`}>
+    <a class="link" href={`#/${ExtensionsName.toLowerCase()}/${name.toLowerCase()}`}>
+      <Icon class="mr-2" path={mdiPlaylistPlay} />
+      {name}
+    </a>
+  </Tooltip>
 );
 
 export const MainThird: Component = () => {
@@ -126,7 +128,7 @@ export const MainThird: Component = () => {
                     <div class="flex items-center gap-3">
                       <select
                         class="w-full"
-                        disabled={getEnabled()}
+                        disabled={isPlaying()}
                         onChange={(e) => handleMode(index, e.currentTarget.value)}
                         value={item().mode}
                       >
@@ -135,7 +137,7 @@ export const MainThird: Component = () => {
                       <div class="relative">
                         <input
                           class="text-right pr-6 w-24"
-                          disabled={getEnabled()}
+                          disabled={isPlaying()}
                           max={2 ** 16 - 1}
                           min="5"
                           onInput={(e) => handleDuration(index, e.currentTarget.valueAsNumber)}
@@ -150,7 +152,7 @@ export const MainThird: Component = () => {
                       <div class="flex-none">
                         <button
                           class="action-negative"
-                          disabled={getEnabled() || getSchedule().length <= 2}
+                          disabled={isPlaying() || getSchedule().length <= 2}
                           onClick={() => handleRemove(index)}
                           type="button"
                         >
@@ -166,21 +168,21 @@ export const MainThird: Component = () => {
               <Tooltip text="Add mode">
                 <button
                   class={`action-neutral w-full ${getSchedule().length < 2 ? `bg-neutral-light dark:enabled:bg-neutral-dark text-interactive-light dark:text-content-dark` : ""}`}
-                  disabled={getEnabled()}
+                  disabled={isPlaying()}
                   onClick={handleAdd}
                   type="button"
                 >
                   <Icon path={mdiPlus} />
                 </button>
               </Tooltip>
-              <Tooltip text={`${getEnabled() ? "Stop" : "Play"} ${name.toLowerCase()}`}>
+              <Tooltip text={`${isPlaying() ? "Stop" : "Play"} ${name.toLowerCase()}`}>
                 <button
-                  class={`w-full ${getEnabled() ? "action-activated" : "action-positive"}`}
+                  class={`w-full ${isPlaying() ? "action-activated" : "action-positive"}`}
                   disabled={getSchedule().length < 2}
-                  onClick={handleEnable}
+                  onClick={handlePlay}
                   type="button"
                 >
-                  <Icon path={getEnabled() ? mdiStop : mdiPlay} />
+                  <Icon path={isPlaying() ? mdiStop : mdiPlay} />
                 </button>
               </Tooltip>
             </div>

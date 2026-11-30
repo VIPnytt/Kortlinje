@@ -21,9 +21,6 @@ class Firmware:
     def configure(self) -> None:
         if self.project.certificate:
             self.project.certificate.add_host("github.com")
-
-    def finalize(self) -> None:
-        """Generate the C++ configuration header from TOML options."""
         units = {
             "K": "TEMPERATURE_KELVIN",
             "°C": "TEMPERATURE_CELSIUS",
@@ -39,6 +36,25 @@ class Firmware:
                 )
             unit = "°C"
             device["temperature_unit"] = unit
+
+    def finalize(self) -> None:
+        """Generate the C++ configuration header from TOML options."""
+        self.project.env.Append(
+            BUILD_FLAGS=[
+                "-DARDUINOJSON_ENABLE_ARDUINO_PRINT=0",
+                "-DARDUINOJSON_ENABLE_ARDUINO_STREAM=0",
+                "-DARDUINOJSON_ENABLE_ARDUINO_STRING=0",
+                "-DARDUINOJSON_ENABLE_PROGMEM=0",
+                "-std=gnu++26",
+            ],
+            BUILD_UNFLAGS=[
+                "-std=gnu++23",
+                "-std=gnu++2c",
+            ],
+            SRC_BUILD_FLAGS=[
+                "-freflection",
+            ],
+        )
         secrets_lines: list[str] = [
             "#pragma once",
             "",

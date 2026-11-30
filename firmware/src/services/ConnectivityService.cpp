@@ -280,7 +280,7 @@ void ConnectivityService::onRoutable()
         {
             mdns = true;
             MDNS.addService("http", "tcp", 80U);
-            MDNS.addService("ws", "tcp", 80U);
+            MDNS.addService("ws", "tcp", 81U);
             MDNS.enableArduino(2'040U, !Kortlinje::ota::password.empty());
             AlexaExtension::onMdns();
         }
@@ -300,10 +300,8 @@ void ConnectivityService::onScan(int8_t count)
         JsonDocument doc{};
         for (int8_t idx{0}; idx < count; ++idx)
         {
-            const auto _index{static_cast<uint8_t>(idx)};
-            doc["scan"][_index]["encrypted"].set(WiFi.encryptionType(idx) != ENC_TYPE_NONE);
-            doc["scan"][_index]["rssi"].set(WiFi.RSSI(idx));
-            doc["scan"][_index]["ssid"].set(WiFi.SSID(idx));
+            doc["scan"][static_cast<size_t>(idx)]["rssi"].set(WiFi.RSSI(static_cast<uint8_t>(idx)));
+            doc["scan"][static_cast<size_t>(idx)]["ssid"].set(WiFi.SSID(static_cast<uint8_t>(idx)));
         }
         DeviceService::transmit(doc.as<JsonObjectConst>(), name, false);
     }

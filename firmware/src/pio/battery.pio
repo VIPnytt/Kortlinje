@@ -1,13 +1,10 @@
 .program battery_e9
+.side_set 1 pindirs
 .wrap_target
-    set    x, 31
 settle:
-    jmp    x--, settle            [1]
-    jmp    pin, clamp
-    irq    nowait 3
+    nop                    side 0 [15]
+    jmp    pin, settle     side 1
+    irq    nowait 0        side 0
 public vbus:
-    wait   1 pin, 0
-clamp:
-    set    pindirs, 1
-    set    pindirs, 0
+    wait   1 pin, 0        side 0
 .wrap

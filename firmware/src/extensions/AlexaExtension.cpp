@@ -8,24 +8,20 @@
 #include <SimpleMDNS.h>
 #include <WiFi.h>
 #include <algorithm>
+#include <cstring>
 #include <format>
+#include <span>
 
 /**
  * @brief Initializes the Alexa-compatible HTTP and UPnP services.
  */
 void AlexaExtension::begin()
 {
-    WebServerService::http.on(
-        AsyncURIMatcher::exact("/api"), WebRequestMethod::HTTP_POST, &WebServerService::onEmpty, nullptr, &onPostApi);
-    WebServerService::http.on(AsyncURIMatcher::exact("/api/alexa/lights"), WebRequestMethod::HTTP_GET, &onGetLights);
-    WebServerService::http.on(AsyncURIMatcher::exact("/api/alexa/lights/1"), WebRequestMethod::HTTP_GET, &onGetLight);
-    WebServerService::http.on(AsyncURIMatcher::exact("/api/alexa/lights/1/state"),
-                              WebRequestMethod::HTTP_PUT,
-                              &WebServerService::onEmpty,
-                              nullptr,
-                              &onPutState);
-    WebServerService::http.on(
-        AsyncURIMatcher::exact("/description.xml"), WebRequestMethod::HTTP_GET, &onGetDescription);
+    WebServerService::http.on("/api", HTTP_POST, &onPostApi);
+    WebServerService::http.on("/api/alexa/lights", HTTP_GET, &onGetLights);
+    WebServerService::http.on("/api/alexa/lights/1", HTTP_GET, &onGetLight);
+    WebServerService::http.on("/api/alexa/lights/1/state", HTTP_PUT, &onPutState);
+    WebServerService::http.on("/description.xml", HTTP_GET, &onGetDescription);
     upnp.onPacket(&onUpnp);
 }
 
@@ -65,62 +61,65 @@ uint64_t AlexaExtension::mac()
            (static_cast<uint64_t>(_mac[4U]) << 8U) | static_cast<uint64_t>(_mac[5U]);
 }
 
-void AlexaExtension::onGetDescription(AsyncWebServerRequest *request)
+void AlexaExtension::onGetDescription()
 {
     const uint64_t _mac{mac()};
     const IPAddress ip{WiFi.localIP()};
     std::array<char, 640U> response{};
-    std::format_to_n(response.begin(),
-                     response.size() - 1U,
-                     R"(<?xml version="1.0" encoding="UTF-8"?>)"
-                     R"(<root xmlns="urn:schemas-upnp-org:device-1-0">)"
-                     "<device>"
-                     "<deviceType>urn:schemas-upnp-org:device:Basic:1</deviceType>"
-                     "<friendlyName>{} ({}.local)</friendlyName>"
-                     "<manufacturer>Royal Philips Electronics</manufacturer>"
-                     "<manufacturerURL>http://www.philips.com</manufacturerURL>"
-                     "<modelDescription>Philips hue Personal Wireless Lighting</modelDescription>"
-                     "<modelName>Philips hue bridge 2015</modelName>"
-                     "<modelNumber>BSB002</modelNumber>"
-                     "<modelURL>http://www.meethue.com</modelURL>"
-                     "<serialNumber>{:06X}FFFE{:06X}</serialNumber>"
-                     "<UDN>uuid:2f402f80-da50-11e1-9b23-{:012x}</UDN>"
-                     "</device>"
-                     "<specVersion>"
-                     "<major>1</major>"
-                     "<minor>0</minor>"
-                     "</specVersion>"
-                     "<URLBase>http://{}.{}.{}.{}:80/</URLBase>"
-                     "</root>",
-                     Kortlinje::device::name.data(),
-                     Kortlinje::device::hostname.data(),
-                     _mac >> 24U,
-                     _mac & 0xFFFFFFU,
-                     _mac,
-                     ip[0U],
-                     ip[1U],
-                     ip[2U],
-                     ip[3U]);
-    request->send(t_http_codes::HTTP_CODE_OK, "text/xml", response.data());
+    const auto [end, _]{std::format_to_n(response.begin(),
+                                         response.size() - 1U,
+                                         R"(<?xml version="1.0" encoding="UTF-8"?>)"
+                                         R"(<root xmlns="urn:schemas-upnp-org:device:Basic:1">)"
+                                         "<device>"
+                                         "<deviceType>urn:schemas-upnp-org:device:Basic:1</deviceType>"
+                                         "<friendlyName>{} ({}.local)</friendlyName>"
+                                         "<manufacturer>Royal Philips Electronics</manufacturer>"
+                                         "<manufacturerURL>http://www.philips.com</manufacturerURL>"
+                                         "<modelDescription>Philips hue Personal Wireless Lighting</modelDescription>"
+                                         "<modelName>Philips hue bridge 2015</modelName>"
+                                         "<modelNumber>BSB002</modelNumber>"
+                                         "<modelURL>http://www.meethue.com</modelURL>"
+                                         "<serialNumber>{:06X}FFFE{:06X}</serialNumber>"
+                                         "<UDN>uuid:2f402f80-da50-11e1-9b23-{:012x}</UDN>"
+                                         "</device>"
+                                         "<specVersion>"
+                                         "<major>1</major>"
+                                         "<minor>0</minor>"
+                                         "</specVersion>"
+                                         "<URLBase>http://{}.{}.{}.{}:80/</URLBase>"
+                                         "</root>",
+                                         Kortlinje::device::name.data(),
+                                         Kortlinje::device::hostname.data(),
+                                         _mac >> 24U,
+                                         _mac & 0xFFFFFFU,
+                                         _mac,
+                                         ip[0U],
+                                         ip[1U],
+                                         ip[2U],
+                                         ip[3U])};
+    WebServerService::http.send_P(
+        t_http_codes::HTTP_CODE_OK, "text/xml", response.data(), static_cast<size_t>(end - response.begin()));
 }
 
-void AlexaExtension::onGetLight(AsyncWebServerRequest *request)
+void AlexaExtension::onGetLight()
 {
-    std::array<char, 0b1U << 8U> response{light()};
+    const std::array<char, 0b1U << 8U> response{light()};
     for (size_t idx{response.size() - 1U}; idx > 5U; --idx)
     {
         if (response[idx] == '}')
         {
-            response[idx] = '\0';
-            break;
+            WebServerService::http.send_P(
+                t_http_codes::HTTP_CODE_OK, "application/json", response.data() + 5U, idx - 5U);
+            return;
         }
     }
-    request->send(t_http_codes::HTTP_CODE_OK, "application/json", response.data() + 5U);
 }
 
-void AlexaExtension::onGetLights(AsyncWebServerRequest *request)
+void AlexaExtension::onGetLights()
 {
-    request->send(t_http_codes::HTTP_CODE_OK, "application/json", light().data());
+    const std::array<char, 0b1U << 8U> response{light()};
+    WebServerService::http.send_P(
+        t_http_codes::HTTP_CODE_OK, "application/json", response.data(), std::strlen(response.data()));
 }
 
 /**
@@ -141,20 +140,13 @@ void AlexaExtension::onMdns()
 
 /**
  * @brief Applies brightness and power updates from a JSON request body.
- *
- * @param request HTTP request receiving the response.
- * @param data Current request body data segment.
- * @param len Length of the current body data segment.
- * @param index Offset of the current body data segment within the request body.
- * @param total Total request body length.
  */
-void AlexaExtension::onPutState(AsyncWebServerRequest *request, const uint8_t *data, size_t len, size_t index,
-                                size_t total)
+void AlexaExtension::onPutState()
 {
-    static_cast<void>(index);
-    static_cast<void>(total);
+    WebServer &http{WebServerService::http};
+    const String &body{http.arg("plain")};
     JsonDocument doc{};
-    if (deserializeJson(doc, data, len) == DeserializationError::Code::Ok)
+    if (deserializeJson(doc, body.c_str(), body.length()) == DeserializationError::Code::Ok)
     {
         if (doc["bri"].is<uint8_t>())
         {
@@ -173,23 +165,18 @@ void AlexaExtension::onPutState(AsyncWebServerRequest *request, const uint8_t *d
             }
         }
     }
-    request->send(t_http_codes::HTTP_CODE_OK,
-                  "application/json",
-                  DisplayService::getPower() ? R"([{"success":{"/lights/1/state/on":true}}])"
-                                             : R"([{"success":{"/lights/1/state/on":false}}])");
+    const std::string_view reply{DisplayService::getPower() ? R"([{"success":{"/lights/1/state/on":true}}])"
+                                                            : R"([{"success":{"/lights/1/state/on":false}}])"};
+    http.send_P(t_http_codes::HTTP_CODE_OK, "application/json", reply.data(), reply.size());
 }
 
 /**
  * @brief Handles API authentication requests with a successful Alexa user response.
  */
-void AlexaExtension::onPostApi(AsyncWebServerRequest *request, const uint8_t *data, size_t len, size_t index,
-                               size_t total)
+void AlexaExtension::onPostApi()
 {
-    static_cast<void>(data);
-    static_cast<void>(len);
-    static_cast<void>(index);
-    static_cast<void>(total);
-    request->send(t_http_codes::HTTP_CODE_OK, "application/json", R"([{"success":{"username":"alexa"}}])");
+    static constexpr std::string_view reply{R"([{"success":{"username":"alexa"}}])"};
+    WebServerService::http.send_P(t_http_codes::HTTP_CODE_OK, "application/json", reply.data(), reply.size());
 }
 
 /**

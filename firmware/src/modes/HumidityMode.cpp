@@ -6,20 +6,26 @@
 #include "handlers/TextHandler.h"
 #include "services/DeviceService.h"
 #include "services/DisplayService.h"
-#include "services/FontsService.h"
 
+#include <cmath>
+#include <format>
 #include <meta>
 #include <string>
+#include <string_view>
 
 void HumidityMode::handle()
 {
-    if (pending)
+    if (pending || tick)
     {
-        pending = false;
-        DisplayService::fillFrame(false);
+        tick = false;
         const KortlinjeFont font{};
-        TextHandler(std::to_string(humidity), font).draw();
-        transmit();
+        DisplayService::fillFrame(false);
+        TextHandler(std::format("{}%", static_cast<uint8_t>(humidity)), font).draw();
+        if (pending)
+        {
+            pending = false;
+            transmit();
+        }
     }
 }
 
@@ -35,6 +41,7 @@ void HumidityMode::onHomeAssistant(JsonDocument &discovery, std::string_view uni
     component[HomeAssistant::Abbreviations::enabled_by_default].set(false);
     component[HomeAssistant::Abbreviations::entity_category].set("config");
     component[HomeAssistant::Abbreviations::icon].set("mdi:water-percent");
+    component[HomeAssistant::Abbreviations::min].set(0U);
     component[HomeAssistant::Abbreviations::mode].set("box");
     component[HomeAssistant::Abbreviations::name].set(name);
     component[HomeAssistant::Abbreviations::platform].set("number");
@@ -42,6 +49,19 @@ void HumidityMode::onHomeAssistant(JsonDocument &discovery, std::string_view uni
     component[HomeAssistant::Abbreviations::unique_id].set(std::string{unique} + id);
     component[HomeAssistant::Abbreviations::unit_of_measurement].set("%");
     component[HomeAssistant::Abbreviations::value_template].set("{{value_json.humidity}}");
+}
+
+void HumidityMode::onReceive(JsonObjectConst payload, std::string_view source)
+{
+    static_cast<void>(source);
+    if (payload["humidity"].is<uint8_t>())
+    {
+        set(payload["humidity"].as<uint8_t>());
+    }
+    else if (payload["humidity"].is<float>())
+    {
+        set(payload["humidity"].as<float>());
+    }
 }
 
 void HumidityMode::set(uint8_t _humidity)
@@ -53,9 +73,11 @@ void HumidityMode::set(uint8_t _humidity)
     }
 }
 
+void HumidityMode::set(float _humidity) { set(static_cast<uint8_t>(std::lroundf(_humidity))); }
+
 void HumidityMode::transmit()
 {
     JsonDocument doc{};
-    doc["humidity"].set(humidity);
+    doc["humidity"].set(static_cast<uint8_t>(humidity));
     DeviceService::transmit(doc.as<JsonObjectConst>(), name);
 }

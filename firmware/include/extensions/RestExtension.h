@@ -2,18 +2,13 @@
 
 #include "modules/ExtensionModule.h"
 
-#include <ESPAsyncWebServer.h>
-#include <vector>
+#include <string_view>
 
 class RestExtension final : public ExtensionModule
 {
 private:
-    static constexpr size_t prefixLength{sizeof("/rest/") - 1ULL};
-
-    static inline std::vector<uint8_t> buffer{};
-
-    static void onGet(AsyncWebServerRequest *request);
-    static void onPatch(AsyncWebServerRequest *request, const uint8_t *data, size_t len, size_t index, size_t total);
+    static void onGet();
+    static void onPatch();
 
 public:
     static constexpr std::string_view name{"Rest"};

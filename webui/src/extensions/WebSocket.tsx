@@ -16,6 +16,7 @@ import { name as DisplayName, receiver as DisplayReceiver } from "../services/Di
 import { name as FontsName, receiver as FontsReceiver } from "../services/Fonts";
 import { name as ModesName, receiver as ModesReceiver } from "../services/Modes";
 import { name as ExtensionAlarmName, receiver as ExtensionAlarmReceiver } from "./Alarm";
+import { name as ExtensionClimateName, receiver as ExtensionClimateReceiver } from "./Climate";
 import { name as ExtensionMessageName, receiver as ExtensionMessageReceiver } from "./Message";
 import { name as ExtensionMirrorName, receiver as ExtensionMirrorReceiver } from "./Mirror";
 import {
@@ -23,13 +24,13 @@ import {
   receiver as ExtensionPhotocellReceiver,
 } from "./Photocell";
 import { name as ExtensionPlaylistName, receiver as ExtensionPlaylistReceiver } from "./Playlist";
-import { receiver as ExtensionWebUIReceiver, Canonical as WebUICanonical } from "./WebUI";
+import { receiver as ExtensionWebUiReceiver, Canonical as WebUiCanonical } from "./WebUi";
 
 export const name = "WebSocket";
 export const WebSocketUrl = `ws://${DEVICE_HOSTNAME}.local/ws`;
 
 export const WebSocketWS = createReconnectingWS(
-  `ws://${import.meta.env.PROD ? location.hostname : `${DEVICE_HOSTNAME}.local`}/ws`,
+  `ws://${import.meta.env.PROD ? location.hostname : `${DEVICE_HOSTNAME}.local`}:81/ws`,
 );
 export const WebSocketState = createWSState(WebSocketWS);
 
@@ -38,7 +39,7 @@ export const WebSocketmessages: ParentComponent = (props) => {
     () => WebSocketState() === WebSocketWS.OPEN,
     (isOpen) => {
       if (isOpen) {
-        WebUICanonical();
+        WebUiCanonical();
       }
     },
   );
@@ -54,7 +55,7 @@ export const WebSocketmessages: ParentComponent = (props) => {
       const raw = ev.data;
       if (raw instanceof Blob) {
         raw.arrayBuffer().then((buffer) => {
-          ExtensionWebUIReceiver(new Uint8Array(buffer));
+          ExtensionWebUiReceiver(new Uint8Array(buffer));
         });
         return;
       }
@@ -64,6 +65,7 @@ export const WebSocketmessages: ParentComponent = (props) => {
       json[FontsName] && FontsReceiver(json[FontsName]);
       json[ModesName] && ModesReceiver(json[ModesName]);
       json[ExtensionAlarmName] && ExtensionAlarmReceiver(json[ExtensionAlarmName]);
+      json[ExtensionClimateName] && ExtensionClimateReceiver(json[ExtensionClimateName]);
       json[ExtensionMessageName] && ExtensionMessageReceiver(json[ExtensionMessageName]);
       json[ExtensionMirrorName] && ExtensionMirrorReceiver(json[ExtensionMirrorName]);
       json[ExtensionPhotocellName] && ExtensionPhotocellReceiver(json[ExtensionPhotocellName]);

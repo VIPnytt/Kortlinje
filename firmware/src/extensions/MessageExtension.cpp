@@ -124,7 +124,7 @@ void MessageExtension::onHomeAssistant(JsonDocument &discovery, std::string_view
         JsonObject component{discovery[HomeAssistant::Abbreviations::components][id].to<JsonObject>()};
         component[HomeAssistant::Abbreviations::command_template].set(R"({"message":"{{value}}"})");
         component[HomeAssistant::Abbreviations::command_topic].set(commandTopic);
-        component[HomeAssistant::Abbreviations::icon].set("mdi:message");
+        component[HomeAssistant::Abbreviations::icon].set("mdi:message-text-outline");
         component[HomeAssistant::Abbreviations::name].set(name);
         component[HomeAssistant::Abbreviations::platform].set("text");
         component[HomeAssistant::Abbreviations::state_topic].set(stateTopic);

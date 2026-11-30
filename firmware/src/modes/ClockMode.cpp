@@ -5,9 +5,17 @@
 #include "handlers/BitmapHandler.h"
 #include "services/DisplayService.h"
 
-ClockMode::~ClockMode() { cancel_repeating_timer(&timer); }
+ClockMode::~ClockMode()
+{
+    cancel_repeating_timer(&timer);
+    if constexpr (Kortlinje::time::format == 12U)
+    {
+        DisplayService::setPixel(DisplayService::Symbol::AM, false);
+        DisplayService::setPixel(DisplayService::Symbol::PM, false);
+    }
+}
 
-void ClockMode::begin() { add_repeating_timer_us(-static_cast<int64_t>(0b1U << 20U), &onTimer, this, &timer); }
+void ClockMode::begin() { add_repeating_timer_us(-1'000'000LL, &onTimer, this, &timer); }
 
 void ClockMode::handle()
 {

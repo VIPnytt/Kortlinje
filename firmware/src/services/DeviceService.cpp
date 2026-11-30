@@ -12,23 +12,28 @@
 #include <SimpleMDNS.h>
 #include <WiFi.h>
 #include <hardware/adc.h>
+#include <hardware/sync.h>
 #include <hardware/watchdog.h>
+#include <list>
 #include <memory>
 #include <meta>
 #include <pico/cyw43_arch.h>
+#include <pico/platform.h>
 #include <string>
 
 void DeviceService::begin0()
 {
-    watchdog_enable(16777U, true);
-    Serial.printf("Kortlinje v%s\n", Kortlinje::version.data());
+    watchdog_enable(16'777U, true);
+    constexpr auto banner{std::define_static_array(std::string{"Kortlinje v"} + Kortlinje::version + "\n")};
+    Serial.write(banner.data(), banner.size());
     LittleFS.begin();
     extensions.configure();
     connectivity.begin();
     webServer.begin();
     extensions.begin();
-    rp2040.fifo.push(1UL);
+    rp2040.fifo.push(1U);
     release();
+    add_repeating_timer_us(-static_cast<int64_t>(0b1U << 28U), &onTimer, nullptr, &timer);
 }
 
 void DeviceService::begin1()
@@ -46,43 +51,42 @@ void DeviceService::handle0()
         watchdog_update();
     }
     connectivity.handle();
+    webServer.handle();
     extensions.handle();
-    if (!ButtonExtension::isEnabled())
-    {
-        adc_set_clkdiv(.0F);
-        adc_fifo_setup(true, false, 0U, false, false);
-        adc_set_temp_sensor_enabled(true);
-        adc_select_input(__GPIOCNT - __FIRSTANALOGGPIO);
-        const uint16_t sumTemperature{getSamples()};
-        adc_set_temp_sensor_enabled(false);
-#ifdef PICO_CYW43_SUPPORTED
-        cyw43_thread_enter();
-#endif // PICO_CYW43_SUPPORTED
-        adc_gpio_init(A3);
-        adc_select_input(A3 - __FIRSTANALOGGPIO);
-        const uint16_t sumVsys{getSamples()};
-#ifdef PICO_CYW43_SUPPORTED
-        cyw43_thread_exit();
-#endif // PICO_CYW43_SUPPORTED
-        ButtonExtension::enable();
-        const float _temperature{static_cast<float>(sumTemperature) *
-                                 (3.3F / static_cast<float>(samples * ((0b1U << ADC_RESOLUTION) - 1U)))};
-        if constexpr (Kortlinje::device::temperature_unit == "°C")
-        {
-            temperature = 27.0F - ((_temperature - .706F) * (1.0F / .001721F));
-        }
-        else if constexpr (Kortlinje::device::temperature_unit == "°F")
-        {
-            temperature = 80.6F - ((_temperature - .706F) * (1.8F / .001721F));
-        }
-        else
-        {
-            temperature = 300.15F - ((_temperature - .706F) * (1.0F / .001721F));
-        }
-        voltage = static_cast<float>(sumVsys) * (9.9F / static_cast<float>(samples * ((0b1U << ADC_RESOLUTION) - 1U)));
-        transmit();
-    }
     display.handle();
+    if (transmitPending.load(std::memory_order_acquire))
+    {
+        std::list<PendingTransmit> node{};
+        const uint32_t irq{save_and_disable_interrupts()};
+        while (transmitLock.test_and_set(std::memory_order_acquire))
+        {
+            tight_loop_contents();
+        }
+        if (!transmitQueue.empty())
+        {
+            node.splice(node.begin(), transmitQueue, transmitQueue.begin());
+        }
+        transmitPending.store(!transmitQueue.empty(), std::memory_order_relaxed);
+        transmitLock.clear(std::memory_order_release);
+        restore_interrupts(irq);
+        if (!node.empty())
+        {
+            const PendingTransmit &item{node.front()};
+            const JsonObjectConst payload{item.payload.as<JsonObjectConst>()};
+            if (item.retain)
+            {
+                transmits[item.source].set(payload);
+            }
+            for (ExtensionModule *extension : ExtensionsService::getAll())
+            {
+                extension->onTransmit(payload, item.source);
+            }
+        }
+    }
+    else if (sensorsPending)
+    {
+        readSensors();
+    }
 }
 
 void DeviceService::handle1()
@@ -97,8 +101,8 @@ void DeviceService::handle1()
 
 uint16_t DeviceService::getSamples()
 {
-    adc_fifo_drain();
     sleep_us(0b1ULL << 4U);
+    adc_fifo_drain();
     adc_run(true);
     uint16_t sum{0U};
     for (uint8_t idx{0U}; idx < samples; ++idx)
@@ -106,6 +110,11 @@ uint16_t DeviceService::getSamples()
         sum += adc_fifo_get_blocking();
     }
     adc_run(false);
+    while ((adc_hw->cs & ADC_CS_READY_BITS) == 0U)
+    {
+        tight_loop_contents();
+    }
+    adc_fifo_drain();
     return sum;
 }
 
@@ -166,6 +175,54 @@ void DeviceService::onHomeAssistant(JsonDocument &discovery, std::string_view un
         component[HomeAssistant::Abbreviations::unit_of_measurement].set("V");
         component[HomeAssistant::Abbreviations::value_template].set("{{value_json.voltage}}");
     }
+}
+
+bool __time_critical_func(DeviceService::onTimer)(repeating_timer_t *rt)
+{
+    static_cast<void>(rt);
+    sensorsPending = true;
+    return true;
+}
+
+void DeviceService::readSensors()
+{
+    if (!ButtonExtension::tryAcquireAdc())
+    {
+        return;
+    }
+    sensorsPending = false;
+    adc_set_clkdiv(.0F);
+    adc_fifo_setup(true, false, 0U, false, false);
+    adc_set_temp_sensor_enabled(true);
+    adc_select_input(__GPIOCNT - __FIRSTANALOGGPIO);
+    const uint16_t sumTemperature{getSamples()};
+    adc_set_temp_sensor_enabled(false);
+#ifdef PICO_CYW43_SUPPORTED
+    cyw43_thread_enter();
+#endif // PICO_CYW43_SUPPORTED
+    adc_gpio_init(A3);
+    adc_select_input(A3 - __FIRSTANALOGGPIO);
+    const uint16_t sumVsys{getSamples()};
+#ifdef PICO_CYW43_SUPPORTED
+    cyw43_thread_exit();
+#endif // PICO_CYW43_SUPPORTED
+    ButtonExtension::releaseAdc();
+    const float _temperature{static_cast<float>(sumTemperature) *
+                             (3.3F / static_cast<float>(samples * ((0b1U << ADC_RESOLUTION) - 1U)))};
+    if constexpr (Kortlinje::device::temperature_unit == "°C")
+    {
+        temperature = 27.0F - ((_temperature - .706F) * (1.0F / .001721F));
+    }
+    else if constexpr (Kortlinje::device::temperature_unit == "°F")
+    {
+        temperature = 80.6F - ((_temperature - .706F) * (1.8F / .001721F));
+    }
+    else
+    {
+        temperature = 300.15F - ((_temperature - .706F) * (1.0F / .001721F));
+    }
+    voltage = static_cast<float>(sumVsys) * (9.9F / static_cast<float>(samples * ((0b1U << ADC_RESOLUTION) - 1U)));
+    transmit();
 }
 
 void DeviceService::receive(JsonObjectConst payload, std::string_view source, std::string_view destination)
@@ -255,12 +312,18 @@ void DeviceService::transmit()
 
 void DeviceService::transmit(JsonObjectConst payload, std::string_view source, bool retain)
 {
-    if (retain)
+    std::list<PendingTransmit> node{};
+    PendingTransmit &item{node.emplace_back()};
+    item.payload.set(payload);
+    item.source = source;
+    item.retain = retain;
+    const uint32_t irq{save_and_disable_interrupts()};
+    while (transmitLock.test_and_set(std::memory_order_acquire))
     {
-        transmits[source].set(payload);
+        tight_loop_contents();
     }
-    for (ExtensionModule *extension : ExtensionsService::getAll())
-    {
-        extension->onTransmit(payload, source);
-    }
+    transmitQueue.splice(transmitQueue.end(), node);
+    transmitPending.store(true, std::memory_order_release);
+    transmitLock.clear(std::memory_order_release);
+    restore_interrupts(irq);
 }

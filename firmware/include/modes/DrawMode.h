@@ -11,12 +11,12 @@ class DrawMode final : public ModeModule
 {
 private:
     bool pending{false};
-    bool render{false};
+    bool tick{false};
 
     std::array<uint8_t, Display::grid::bytes> frame{};
 
-    void load(bool cache = false);
-    void save(bool cache = false);
+    void load(bool cache);
+    void save(bool cache);
     void transmit();
 
 public:

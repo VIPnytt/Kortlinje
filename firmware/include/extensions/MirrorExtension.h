@@ -12,7 +12,7 @@ class MirrorExtension final : public ExtensionModule
 private:
     static constexpr ip_addr_t addr IPADDR4_INIT_BYTES(255U, 255U, 255U, 255U);
 
-    bool enabled{false};
+    bool streaming{false};
     volatile bool tick{false};
 
     static inline uint64_t interval{0b1ULL << 16U};
@@ -34,9 +34,10 @@ public:
 
     void begin() override;
     void handle() override;
+    void onHomeAssistant(JsonDocument &discovery, std::string_view unique) override;
     void onReceive(JsonObjectConst payload, std::string_view source) override;
     void onTransmit(JsonObjectConst payload, std::string_view source) override;
-    void setEnabled(bool enable);
+    void setStream(bool stream);
 
-    [[nodiscard]] bool getEnabled() const;
+    [[nodiscard]] bool isStreaming() const;
 };

@@ -8,19 +8,19 @@ import { WebSocketWS } from "./WebSocket";
 
 export const name = "Photocell";
 
-const [getEnabled, setEnabled] = createSignal<boolean>(false);
+const [isDetecting, setDetect] = createSignal<boolean>(false);
 
-export const receiver = (json: { enabled?: boolean }) => {
-  json?.enabled !== undefined && setEnabled(json.enabled);
+export const receiver = (json: { detect?: boolean }) => {
+  json?.detect !== undefined && setDetect(json.detect);
 };
 
-const handleEnable = () => {
-  const enable = !getEnabled();
-  setEnabled(enable);
+const handleDetect = () => {
+  const detecting = !isDetecting();
+  setDetect(detecting);
   WebSocketWS.send(
     JSON.stringify({
       [name]: {
-        enabled: enable,
+        detect: detecting,
       },
     }),
   );
@@ -32,13 +32,13 @@ export const Actions: Component = () => (
       <Icon class="mr-2" path={mdiThemeLightDark} />
       {name}
     </a>
-    <Tooltip text={`${getEnabled() ? "Disable" : "Enable"} ${name.toLowerCase()}`}>
+    <Tooltip text={isDetecting() ? "Manual control" : "Adapt to ambient light"}>
       <button
-        class={`w-full ${getEnabled() ? "action-activated" : "action-deactivated"}`}
-        onClick={handleEnable}
+        class={`w-full ${isDetecting() ? "action-activated" : "action-deactivated"}`}
+        onClick={handleDetect}
         type="button"
       >
-        <Icon path={getEnabled() ? mdiBrightnessAuto : mdiBrightness6} />
+        <Icon path={isDetecting() ? mdiBrightnessAuto : mdiBrightness6} />
       </button>
     </Tooltip>
   </div>
@@ -62,12 +62,12 @@ export const MainThird: Component = () => (
           <h3>Ambient light detection</h3>
           <div class="text-sm">Automatically switches on/off the display.</div>
           <button
-            class={`mt-3 w-full ${getEnabled() ? "action-activated" : "action-deactivated"}`}
-            onClick={handleEnable}
+            class={`mt-3 w-full ${isDetecting() ? "action-activated" : "action-deactivated"}`}
+            onClick={handleDetect}
             type="button"
           >
-            <Icon class="mr-2" path={getEnabled() ? mdiBrightnessAuto : mdiBrightness6} />
-            {getEnabled() ? "enabled" : "disabled"}
+            <Icon class="mr-2" path={isDetecting() ? mdiBrightnessAuto : mdiBrightness6} />
+            {isDetecting() ? "enabled" : "disabled"}
           </button>
         </div>
       </div>

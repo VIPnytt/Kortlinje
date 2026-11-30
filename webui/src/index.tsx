@@ -1,7 +1,7 @@
 import { render } from "@solidjs/web";
 
-import { WebUI } from "./extensions/WebUI";
+import { WebUi } from "./extensions/WebUi";
 
 import "./style.css";
 
-render(() => <WebUI />, document.getElementById("webui") as HTMLElement);
+render(() => <WebUi />, document.getElementById("webui") as HTMLElement);

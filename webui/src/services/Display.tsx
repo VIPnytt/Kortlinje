@@ -1,10 +1,10 @@
 import { mdiPower, mdiSleep } from "@mdi/js";
 import { type Component, createSignal } from "solid-js";
-
+import { Canvas } from "../components/Canvas";
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
 import { WebSocketWS } from "../extensions/WebSocket";
-import { SidebarSection } from "../extensions/WebUI";
+import { SidebarSection } from "../extensions/WebUi";
 
 export const name = "Display";
 
@@ -12,8 +12,10 @@ export const DisplayColumns = 42;
 export const DisplayRows = 9;
 
 const [getBrightness, setBrightness] = createSignal<number>(0);
+const [getFrame, setFrame] = createSignal<boolean[]>();
 const [getPower, setPower] = createSignal<boolean>(false);
 
+export const DisplayFrameSet = setFrame;
 export const DisplayPower = getPower;
 export const DisplayPowerSet = setPower;
 
@@ -22,7 +24,15 @@ export const receiver = (json: { brightness?: number; power?: boolean }) => {
   json?.power !== undefined && setPower(json.power);
 };
 
-export const Main: Component = () => (
+export const MainPreview: Component = () => (
+  <div class="bg-contrast-light dark:bg-contrast-dark main">
+    <div class="shrink-0 snap-center">
+      <Canvas pixels={getFrame() || new Array(DisplayColumns * DisplayRows).fill(false)} />
+    </div>
+  </div>
+);
+
+export const MainSleep: Component = () => (
   <div class="main">
     <div class="text-center">
       <h1>
@@ -48,11 +58,12 @@ export const Sidebar: Component = () => {
   };
 
   const handlePower = () => {
-    setPower(!getPower());
+    const power = !getPower();
+    setPower(power);
     WebSocketWS.send(
       JSON.stringify({
         [name]: {
-          power: getPower(),
+          power: power,
         },
       }),
     );

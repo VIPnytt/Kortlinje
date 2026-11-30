@@ -51,6 +51,6 @@ class Dependency:
                 print(
                     f"\033[93m[notice] A new release of Kortlinje is available: {local.public} -> {latest.public}\033[0m"
                 )
-                print(f"Release notes: https://github.com/VIPnytt/Kortlinje/releases/tag/{tag}")
+                print("Release notes: https://github.com/VIPnytt/Kortlinje/releases/latest")
         except (OSError, http.client.HTTPException, packaging.version.InvalidVersion) as e:
             logging.getLogger(__name__).debug("Update check failed: %s", e)

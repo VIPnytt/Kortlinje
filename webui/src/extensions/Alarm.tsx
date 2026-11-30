@@ -20,7 +20,7 @@ export const name = "Alarm";
 type AlarmId = 1 | 2;
 
 const createAlarm = () => {
-  const [getEnabled, setEnabled] = createSignal<boolean>(false);
+  const [isArmed, setArmed] = createSignal<boolean>(false);
   const [getTime, setTime] = createSignal<Temporal.PlainTime>(
     Temporal.PlainTime.from({
       hour: 0,
@@ -28,8 +28,8 @@ const createAlarm = () => {
     }),
   );
   return {
-    getEnabled,
-    setEnabled,
+    isArmed: isArmed,
+    setArmed: setArmed,
     getTime,
     setTime,
   };
@@ -47,18 +47,18 @@ const icons = {
 
 export const receiver = (json: {
   alarm1?: {
-    enabled?: boolean;
+    armed?: boolean;
     time?: string;
   };
   alarm2?: {
-    enabled?: boolean;
+    armed?: boolean;
     time?: string;
   };
 }) => {
   ([1, 2] as const).forEach((id) => {
     const item = json?.[`alarm${id}`];
     if (!item) return;
-    item.enabled !== undefined && alarms[id].setEnabled(item.enabled);
+    item.armed !== undefined && alarms[id].setArmed(item.armed);
     item.time && alarms[id].setTime(Temporal.PlainTime.from(item.time));
   });
 };
@@ -68,12 +68,12 @@ const getTime = (id: AlarmId) =>
     smallestUnit: "minute",
   });
 
-const handleUpdate = (id: AlarmId, next?: { enabled?: boolean; time?: string }) => {
+const handleUpdate = (id: AlarmId, next?: { armed?: boolean; time?: string }) => {
   WebSocketWS.send(
     JSON.stringify({
       [name]: {
         [`alarm${id}`]: {
-          enabled: next?.enabled ?? alarms[id].getEnabled(),
+          armed: next?.armed ?? alarms[id].isArmed(),
           time: next?.time ?? getTime(id),
         },
       },
@@ -81,10 +81,10 @@ const handleUpdate = (id: AlarmId, next?: { enabled?: boolean; time?: string }) 
   );
 };
 
-const handleEnable = (id: AlarmId) => {
-  const enable = !alarms[id].getEnabled();
-  alarms[id].setEnabled(enable);
-  handleUpdate(id, { enabled: enable });
+const handleArming = (id: AlarmId) => {
+  const armed = !alarms[id].isArmed();
+  alarms[id].setArmed(armed);
+  handleUpdate(id, { armed: armed });
 };
 
 export const Actions: Component = () => (
@@ -95,14 +95,14 @@ export const Actions: Component = () => (
     </a>
     {([1, 2] as const).map((id) => (
       <Tooltip
-        text={`${alarms[id].getEnabled() ? "Turn off" : "Turn on"} ${getTime(id)} ${name.toLowerCase()}`}
+        text={`${alarms[id].isArmed() ? "Turn off" : "Turn on"} ${getTime(id)} ${name.toLowerCase()}`}
       >
         <button
-          class={`w-full ${alarms[id].getEnabled() ? "action-activated" : "action-deactivated"}`}
-          onClick={() => handleEnable(id)}
+          class={`w-full ${alarms[id].isArmed() ? "action-activated" : "action-deactivated"}`}
+          onClick={() => handleArming(id)}
           type="button"
         >
-          <Icon path={alarms[id].getEnabled() ? mdiAlarm : mdiAlarmOff} />
+          <Icon path={alarms[id].isArmed() ? mdiAlarm : mdiAlarmOff} />
         </button>
       </Tooltip>
     ))}
@@ -157,14 +157,14 @@ export const MainThird: Component = () => {
                 />
                 <div class="flex-none">
                   <Tooltip
-                    text={`${alarms[id].getEnabled() ? "Turn off" : "Turn on"} ${name.toLowerCase()} ${id}`}
+                    text={`${alarms[id].isArmed() ? "Turn off" : "Turn on"} ${name.toLowerCase()} ${id}`}
                   >
                     <button
-                      class={alarms[id].getEnabled() ? "action-activated" : "action-deactivated"}
-                      onClick={() => handleEnable(id)}
+                      class={alarms[id].isArmed() ? "action-activated" : "action-deactivated"}
+                      onClick={() => handleArming(id)}
                       type="button"
                     >
-                      <Icon path={alarms[id].getEnabled() ? mdiAlarm : mdiAlarmOff} />
+                      <Icon path={alarms[id].isArmed() ? mdiAlarm : mdiAlarmOff} />
                     </button>
                   </Tooltip>
                 </div>
@@ -176,7 +176,7 @@ export const MainThird: Component = () => {
             <Tooltip text="Snooze">
               <button
                 class="mt-3 w-full action-neutral"
-                disabled={!alarms[1].getEnabled() && !alarms[2].getEnabled()}
+                disabled={!alarms[1].isArmed() && !alarms[2].isArmed()}
                 onClick={() => handleAction("snooze")}
                 type="button"
               >
@@ -186,7 +186,7 @@ export const MainThird: Component = () => {
             <Tooltip text="Dismiss">
               <button
                 class="mt-3 w-full action-negative"
-                disabled={!alarms[1].getEnabled() && !alarms[2].getEnabled()}
+                disabled={!alarms[1].isArmed() && !alarms[2].isArmed()}
                 onClick={() => handleAction("dismiss")}
                 type="button"
               >

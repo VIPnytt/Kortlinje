@@ -3,20 +3,20 @@
 #include "modules/ExtensionModule.h"
 
 #include <AsyncUDP.h>
-#include <ESPAsyncWebServer.h>
 #include <array>
 #include <cstdint>
+#include <string_view>
 
 class AlexaExtension final : public ExtensionModule
 {
 private:
     static inline AsyncUDP upnp{};
 
-    static void onGetDescription(AsyncWebServerRequest *request);
-    static void onGetLight(AsyncWebServerRequest *request);
-    static void onGetLights(AsyncWebServerRequest *request);
-    static void onPostApi(AsyncWebServerRequest *request, const uint8_t *data, size_t len, size_t index, size_t total);
-    static void onPutState(AsyncWebServerRequest *request, const uint8_t *data, size_t len, size_t index, size_t total);
+    static void onGetDescription();
+    static void onGetLight();
+    static void onGetLights();
+    static void onPostApi();
+    static void onPutState();
     static void onUpnp(AsyncUDPPacket &packet);
 
     [[nodiscard]] static uint64_t mac();

@@ -1,24 +1,20 @@
 import {
   mdiContentSave,
+  mdiLockOutline,
   mdiWifi,
   mdiWifiRefresh,
   mdiWifiStrength1,
-  mdiWifiStrength1Lock,
   mdiWifiStrength2,
-  mdiWifiStrength2Lock,
   mdiWifiStrength3,
-  mdiWifiStrength3Lock,
   mdiWifiStrength4,
-  mdiWifiStrength4Lock,
-  mdiWifiStrengthLockOutline,
   mdiWifiStrengthOutline,
 } from "@mdi/js";
 import { type Component, createSignal, For } from "solid-js";
-
 import { Icon } from "../components/Icon";
 import { Toast } from "../components/Toast";
+import { Tooltip } from "../components/Tooltip";
 import { WebSocketWS } from "../extensions/WebSocket";
-import { SidebarSectionSecondary, WebUISidebarSet } from "../extensions/WebUI";
+import { SidebarSectionSecondary, WebUiSidebarSet } from "../extensions/WebUi";
 
 export const name = "Connectivity";
 
@@ -90,8 +86,12 @@ export const MainThird: Component = () => {
                 value={getCredentialSsid()}
               />
               <datalist id="scan">
-                <For each={getScan().filter((scan) => scan.ssid?.length)}>
-                  {(scan) => <option value={scan.ssid}></option>}
+                <For
+                  each={getScan()
+                    .filter((item) => item.ssid?.length)
+                    .toSorted((a, b) => b.rssi - a.rssi)}
+                >
+                  {(item) => <option value={item.ssid}></option>}
                 </For>
               </datalist>
               <h3>Encryption key</h3>
@@ -127,7 +127,7 @@ export const MainThird: Component = () => {
 export const SidebarThird: Component = () => {
   const handleSelect = (ssid: string) => {
     if (innerWidth < 800) {
-      WebUISidebarSet(false);
+      WebUiSidebarSet(false);
     }
     setCredentialSsid(ssid);
     (document.getElementById("key") as HTMLInputElement).focus();
@@ -151,39 +151,46 @@ export const SidebarThird: Component = () => {
           Scanning...
         </div>
       ) : (
-        <For each={getScan().toSorted((a, b) => b.rssi - a.rssi)} keyed={false}>
+        <For
+          each={getScan()
+            .filter((item) => item.rssi >= -80 && item.ssid.length)
+            .toSorted((a, b) => b.rssi - a.rssi)}
+          keyed={false}
+        >
           {(item) => (
-            <button
-              class="cursor-pointer link normal-case space-y-2 w-full"
-              onClick={() => handleSelect(item().ssid)}
-              type="button"
-            >
-              <Icon
-                class="mr-2"
-                path={
-                  item().rssi >= -45
-                    ? getSaved().includes(item().ssid)
+            <div class="link">
+              <div class="flex-1">
+                <Icon
+                  class="mr-2"
+                  path={
+                    item().rssi >= -60
                       ? mdiWifiStrength4
-                      : mdiWifiStrength4Lock
-                    : item().rssi >= -55
-                      ? getSaved().includes(item().ssid)
-                        ? mdiWifiStrength3
-                        : mdiWifiStrength3Lock
                       : item().rssi >= -65
-                        ? getSaved().includes(item().ssid)
+                        ? mdiWifiStrength3
+                        : item().rssi >= -70
                           ? mdiWifiStrength2
-                          : mdiWifiStrength2Lock
-                        : item().rssi >= -75
-                          ? getSaved().includes(item().ssid)
+                          : item().rssi >= -75
                             ? mdiWifiStrength1
-                            : mdiWifiStrength1Lock
-                          : getSaved().includes(item().ssid)
-                            ? mdiWifiStrengthOutline
-                            : mdiWifiStrengthLockOutline
-                }
-              />
-              {item().ssid}
-            </button>
+                            : mdiWifiStrengthOutline
+                  }
+                />
+                {item().ssid}
+              </div>
+              <div class="flex-none">
+                <Tooltip
+                  text={`${getSaved().includes(item().ssid) ? "Modify" : "Unlock"} ${item().ssid}`}
+                >
+                  <button
+                    class="action-neutral w-full"
+                    disabled={getSsid() === item().ssid}
+                    onClick={() => handleSelect(item().ssid)}
+                    type="button"
+                  >
+                    <Icon path={getSaved().includes(item().ssid) ? mdiWifi : mdiLockOutline} />
+                  </button>
+                </Tooltip>
+              </div>
+            </div>
           )}
         </For>
       )}

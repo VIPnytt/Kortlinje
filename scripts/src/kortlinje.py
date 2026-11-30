@@ -13,7 +13,7 @@ from .components.time import Time
 from .config.version import VERSION
 from .extensions.mqtt import Mqtt
 from .extensions.ota import Ota
-from .extensions.webui import WebUI
+from .extensions.webui import WebUi
 from .firmware import Firmware
 from .modes.weather import Weather
 
@@ -34,7 +34,7 @@ class Kortlinje:
     time: Time
     toml: dict[str, typing.Any]
     weather: Weather
-    webui: WebUI | None = None
+    webui: WebUi | None = None
 
     def __init__(self, env: Environment) -> None:
         """
@@ -55,7 +55,7 @@ class Kortlinje:
         self.ota = Ota(self)
         self.time = Time(self)
         self.weather = Weather(self)
-        self.webui = WebUI(self)
+        self.webui = WebUi(self)
 
     def run(self) -> None:
         """
@@ -104,6 +104,7 @@ class Kortlinje:
         if self.certificate:
             self.certificate.finalize()
         self.firmware.finalize()
+        self.mqtt.finalize()
         self.ota.finalize()
         if self.webui:
             self.webui.finalize()
@@ -114,7 +115,7 @@ class Kortlinje:
         Board.clean()
         Certificate.clean()
         Firmware.clean()
-        WebUI.clean()
+        WebUi.clean()
         for path in (
             "logs",
             "scripts/__pycache__",

@@ -10,7 +10,7 @@ class StreamMode final : public ModeModule
 private:
     AsyncUDP udp{};
 
-    static void onDistributedDisplayProtocol(AsyncUDPPacket packet);
+    static void onPacket(AsyncUDPPacket packet);
 
 public:
     static constexpr std::string_view name{"Stream"};

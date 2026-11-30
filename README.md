@@ -12,7 +12,7 @@
 
 ## ✨ Features
 
-- **29 display modes**: Time and date, live weather, animations, autonomous games, scrolling text, and live matrix streaming.
+- **30 display modes**: Time and date, live weather, animations, autonomous games, scrolling text, and live matrix streaming.
 - **Full onboard hardware support**:
   - Alarm clock with repeating timers and snooze
   - Live temperature and humidity readings

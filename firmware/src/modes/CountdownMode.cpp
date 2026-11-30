@@ -1,6 +1,7 @@
 #include "modes/CountdownMode.h"
 
 #include "constants/HomeAssistant.h"
+#include "extensions/AlarmExtension.h"
 #include "extensions/MqttExtension.h"
 #include "fonts/KortlinjeFont.h"
 #include "handlers/TextHandler.h"
@@ -15,12 +16,23 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <time.h>
+
+CountdownMode::~CountdownMode()
+{
+    stopTimer();
+    if (beeping)
+    {
+        AlarmExtension::setBeep(false);
+    }
+}
 
 /**
  * @brief Resets the countdown display state and blinking.
  */
 void CountdownMode::begin()
 {
+    beeping = false;
     blink = 0U;
     seconds = 0U;
     minutes = 0U;
@@ -28,44 +40,66 @@ void CountdownMode::begin()
 }
 
 /**
- * @brief Updates the countdown display and handles completion blinking.
+ * @brief Updates the countdown display and handles completion blinking and beep.
  *
  * Redraws the remaining minutes and seconds when they change. When the
- * countdown reaches zero, begins blinking the display and publishes a
- * completion event.
+ * countdown reaches zero, triggers a 1-second piezo beep, begins blinking the
+ * display, and publishes a completion event.
  */
 void CountdownMode::handle()
 {
-    const std::chrono::nanoseconds _nanoseconds{epoch - std::chrono::system_clock::now()};
-    const std::chrono::minutes _minutes{std::chrono::duration_cast<std::chrono::minutes>(_nanoseconds)};
-    const int64_t absMinutes{_minutes.count()};
-    const int64_t absSeconds{std::chrono::duration_cast<std::chrono::seconds>(_nanoseconds - _minutes).count()};
-    const uint8_t relMinutes{static_cast<uint8_t>(std::clamp<int64_t>(absMinutes, 0, 99))};
-    const uint8_t relSeconds{static_cast<uint8_t>(std::clamp<int64_t>(absMinutes > 99 ? 59 : absSeconds, 0, 59))};
+    if (!tick)
+    {
+        return;
+    }
+    tick = false;
+    const std::chrono::system_clock::time_point target{
+        std::chrono::system_clock::duration{static_cast<std::chrono::system_clock::rep>(epoch)}};
+    const int64_t totalSeconds{
+        std::chrono::ceil<std::chrono::seconds>(target - std::chrono::system_clock::now()).count()};
+    const int64_t clamped{std::clamp<int64_t>(totalSeconds, 0LL, (99LL * 60LL) + 59LL)};
+    const uint8_t relMinutes{static_cast<uint8_t>(clamped / 60LL)};
+    const uint8_t relSeconds{static_cast<uint8_t>(clamped % 60LL)};
     if (relSeconds != seconds || relMinutes != minutes)
     {
+        if (beeping)
+        {
+            beeping = false;
+            AlarmExtension::setBeep(false);
+        }
         minutes = relMinutes;
         seconds = relSeconds;
-        if (absSeconds >= 0 && absMinutes >= 0)
+        blink = 0U;
+        DisplayService::fillFrame(false);
+        const KortlinjeFont font{};
+        TextHandler(std::format("{:02d}:{:02d}", minutes, seconds), font).draw();
+        if (minutes == 0U && seconds == 0U)
         {
-            DisplayService::fillFrame(false);
-            const KortlinjeFont font{};
-            TextHandler(std::format("{:02d}:{:02d}", minutes, seconds), font).draw();
-            if (absSeconds == 0 && absMinutes == 0)
-            {
-                blink = 0xFFU;
-                odd = true;
-                JsonDocument doc{};
-                doc["event"].set("done");
-                DeviceService::transmit(doc.as<JsonObjectConst>(), name, false);
-            }
+            beeping = true;
+            blink = 0xFEU;
+            AlarmExtension::setBeep(true);
+            JsonDocument doc{};
+            doc["event"].set("done");
+            DeviceService::transmit(doc.as<JsonObjectConst>(), name, false);
         }
     }
-    else if (blink != 0U && odd == static_cast<bool>(static_cast<uint64_t>(absSeconds) & 0b1U))
+    else if (blink != 0U)
     {
+        if (beeping)
+        {
+            beeping = false;
+            AlarmExtension::setBeep(false);
+        }
         --blink;
-        odd = !odd;
         DisplayService::invertFrame();
+    }
+    if (totalSeconds > 0LL || blink != 0U)
+    {
+        startTimer();
+    }
+    else
+    {
+        stopTimer();
     }
 }
 
@@ -96,33 +130,60 @@ void CountdownMode::onHomeAssistant(JsonDocument &discovery, std::string_view un
  * @brief Updates the countdown target time from a received payload.
  *
  * @param payload Payload containing a duration in seconds or a local clock timestamp (HH:MM:SS).
+ * @param source Origin of the payload.
  */
 void CountdownMode::onReceive(JsonObjectConst payload, std::string_view source)
 {
     static_cast<void>(source);
     if (payload["time"].is<uint32_t>())
     {
-        epoch = std::chrono::system_clock::now() + std::chrono::seconds(payload["time"].as<uint32_t>());
-        blink = 0U;
+        epoch = (std::chrono::system_clock::now() + std::chrono::seconds(payload["time"].as<uint32_t>()))
+                    .time_since_epoch()
+                    .count();
+        tick = true;
         transmit();
     }
     else if (payload["timestamp"].is<const char *>())
     {
         const std::chrono::time_point<std::chrono::system_clock> now{std::chrono::system_clock::now()};
         const time_t timer{std::chrono::system_clock::to_time_t(now)};
-        tm local{*std::localtime(&timer)};
-        std::istringstream stream{payload["timestamp"].as<const char *>()};
-        if (stream >> std::get_time(&local, "%T"))
+        tm local{};
+        if (localtime_r(&timer, &local) != nullptr)
         {
-            local.tm_isdst = -1;
-            epoch = std::chrono::system_clock::from_time_t(mktime(&local));
-            if (epoch < now)
+            std::istringstream stream{payload["timestamp"].as<const char *>()};
+            if (stream >> std::get_time(&local, "%T"))
             {
-                epoch += std::chrono::days(1);
+                local.tm_isdst = -1;
+                std::chrono::time_point<std::chrono::system_clock> target{
+                    std::chrono::system_clock::from_time_t(mktime(&local))};
+                if (target < now)
+                {
+                    ++local.tm_mday;
+                    local.tm_isdst = -1;
+                    target = std::chrono::system_clock::from_time_t(mktime(&local));
+                }
+                epoch = target.time_since_epoch().count();
+                tick = true;
+                transmit();
             }
-            blink = 0U;
-            transmit();
         }
+    }
+}
+
+void CountdownMode::startTimer()
+{
+    if (!timerRunning)
+    {
+        timerRunning = add_repeating_timer_us(-1'000'000LL, &onTimer, this, &timer);
+    }
+}
+
+void CountdownMode::stopTimer()
+{
+    if (timerRunning)
+    {
+        cancel_repeating_timer(&timer);
+        timerRunning = false;
     }
 }
 
@@ -133,11 +194,22 @@ void CountdownMode::onReceive(JsonObjectConst payload, std::string_view source)
  */
 void CountdownMode::transmit()
 {
-    std::array<char, 9U> buffer{};
-    const time_t timer{std::chrono::system_clock::to_time_t(std::max(epoch, std::chrono::system_clock::now()))};
-    const tm local{*std::localtime(&timer)};
-    const size_t length{strftime(buffer.data(), buffer.size(), "%T", &local)};
-    JsonDocument doc{};
-    doc["timestamp"].set(std::string_view(buffer.data(), std::min(buffer.size(), length)));
-    DeviceService::transmit(doc.as<JsonObjectConst>(), name);
+    const std::chrono::system_clock::time_point target{
+        std::chrono::system_clock::duration{static_cast<std::chrono::system_clock::rep>(epoch)}};
+    const time_t timer{std::chrono::system_clock::to_time_t(std::max(target, std::chrono::system_clock::now()))};
+    tm local{};
+    if (localtime_r(&timer, &local) != nullptr)
+    {
+        std::array<char, 9U> buffer{};
+        const size_t length{strftime(buffer.data(), buffer.size(), "%T", &local)};
+        JsonDocument doc{};
+        doc["timestamp"].set(std::string_view(buffer.data(), std::min(buffer.size(), length)));
+        DeviceService::transmit(doc.as<JsonObjectConst>(), name);
+    }
+}
+
+bool __time_critical_func(CountdownMode::onTimer)(repeating_timer *rt)
+{
+    static_cast<CountdownMode *>(rt->user_data)->tick = true;
+    return true;
 }

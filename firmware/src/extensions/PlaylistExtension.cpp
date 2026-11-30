@@ -25,7 +25,7 @@ void PlaylistExtension::begin()
 {
     loadSchedule();
     if (!std::ranges::contains(DeviceService::resetAbnormalities, rp2040.getResetReason()) &&
-        ConfigHandler::get(name, "enabled", enabled) && enabled)
+        ConfigHandler::get(name, "playing", playing) && playing)
     {
         step = 0U;
         advance();
@@ -38,7 +38,7 @@ void PlaylistExtension::handle()
     if (tick)
     {
         tick = false;
-        if (enabled)
+        if (playing)
         {
             advance();
         }
@@ -48,9 +48,9 @@ void PlaylistExtension::handle()
 void PlaylistExtension::advance()
 {
     cancelTimer();
-    if (!enabled || schedule.empty())
+    if (!playing || schedule.empty())
     {
-        setEnabled(false);
+        setPlay(false);
         return;
     }
     if (!DisplayService::getPower())
@@ -93,7 +93,7 @@ void PlaylistExtension::cancelTimer()
     }
 }
 
-bool PlaylistExtension::getEnabled() { return enabled; }
+bool PlaylistExtension::isPlaying() { return playing; }
 
 void PlaylistExtension::loadSchedule()
 {
@@ -104,11 +104,11 @@ void PlaylistExtension::loadSchedule()
         JsonDocument doc{};
         const DeserializationError error{deserializeJson(doc, file)};
         file.close();
-        if (error == ArduinoJson::V743PB22::DeserializationError::Ok && doc.is<JsonArrayConst>())
+        if (error == DeserializationError::Code::Ok && doc.is<JsonArrayConst>())
         {
             for (const JsonVariantConst item : doc.as<JsonArrayConst>())
             {
-                if (item["mode"].is<std::string_view>() && item["duration"].is<uint16_t>())
+                if (item["duration"].is<uint16_t>() && item["mode"].is<std::string_view>())
                 {
                     schedule.push_back({
                         .duration = item["duration"].as<uint16_t>(),
@@ -149,12 +149,12 @@ int64_t __time_critical_func(PlaylistExtension::onAlarm)(alarm_id_t id, void *us
 void PlaylistExtension::onHomeAssistant(JsonDocument &discovery, std::string_view unique)
 {
     constexpr std::string_view stateTopic{std::define_static_string(std::string{MqttExtension::topicPrefix} + name)};
-    constexpr std::string_view id{std::define_static_string(std::string{name} + "_enabled")};
+    constexpr std::string_view id{std::define_static_string(std::string{name} + "_play")};
     JsonObject component{discovery[HomeAssistant::Abbreviations::components][id].to<JsonObject>()};
-    component[HomeAssistant::Abbreviations::command_template].set(R"({"enabled":{{value}}})");
+    component[HomeAssistant::Abbreviations::command_template].set(R"({"play":{{value}}})");
     component[HomeAssistant::Abbreviations::command_topic].set(
         std::define_static_string(std::string{stateTopic} + "/set"));
-    component[HomeAssistant::Abbreviations::icon].set("mdi:presentation-play");
+    component[HomeAssistant::Abbreviations::icon].set("mdi:play");
     component[HomeAssistant::Abbreviations::json_attributes_template].set(
         R"({{{"schedule":value_json.schedule}|to_json}})");
     component[HomeAssistant::Abbreviations::json_attributes_topic].set(stateTopic);
@@ -166,7 +166,7 @@ void PlaylistExtension::onHomeAssistant(JsonDocument &discovery, std::string_vie
     component[HomeAssistant::Abbreviations::state_on].set("True");
     component[HomeAssistant::Abbreviations::state_topic].set(stateTopic);
     component[HomeAssistant::Abbreviations::unique_id].set(std::string{unique} + id);
-    component[HomeAssistant::Abbreviations::value_template].set("{{value_json.enabled}}");
+    component[HomeAssistant::Abbreviations::value_template].set("{{value_json.play}}");
 }
 
 void PlaylistExtension::onReceive(JsonObjectConst payload, std::string_view source)
@@ -187,9 +187,9 @@ void PlaylistExtension::onReceive(JsonObjectConst payload, std::string_view sour
         }
         setSchedule(std::move(nextItem));
     }
-    if (payload["enabled"].is<bool>())
+    if (payload["play"].is<bool>())
     {
-        setEnabled(payload["enabled"].as<bool>());
+        setPlay(payload["play"].as<bool>());
     }
 }
 
@@ -214,17 +214,17 @@ void PlaylistExtension::saveSchedule()
     LittleFS.rename(scheduleTempPath, schedulePath);
 }
 
-void PlaylistExtension::setEnabled(bool enable)
+void PlaylistExtension::setPlay(bool play)
 {
-    if (enable == enabled)
+    if (play == playing)
     {
         return;
     }
-    enabled = enable;
-    ConfigHandler::set(name, "enabled", enabled);
+    playing = play;
+    ConfigHandler::set(name, "playing", playing);
     cancelTimer();
     tick = false;
-    if (enabled && !schedule.empty())
+    if (playing && !schedule.empty())
     {
         step = 0U;
         advance();
@@ -236,7 +236,7 @@ void PlaylistExtension::setSchedule(std::vector<Item> items)
 {
     schedule = std::move(items);
     saveSchedule();
-    if (enabled)
+    if (playing)
     {
         step = 0U;
         advance();
@@ -247,7 +247,7 @@ void PlaylistExtension::setSchedule(std::vector<Item> items)
 void PlaylistExtension::transmit()
 {
     JsonDocument doc{};
-    doc["enabled"].set(enabled);
+    doc["play"].set(playing);
     JsonArray _schedule{doc["schedule"].to<JsonArray>()};
     for (const Item &item : schedule)
     {

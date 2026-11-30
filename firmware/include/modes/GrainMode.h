@@ -2,7 +2,9 @@
 
 #include "modules/ModeModule.h"
 
-class GlitterMode final : public ModeModule
+#include <pico/time.h>
+
+class GrainMode final : public ModeModule
 {
 private:
     volatile bool tick{false};
@@ -12,10 +14,10 @@ private:
     [[nodiscard]] static bool onTimer(repeating_timer *rt);
 
 public:
-    static constexpr std::string_view name{"Glitter"};
+    static constexpr std::string_view name{"Grain"};
 
-    explicit GlitterMode() : ModeModule(name) {};
-    ~GlitterMode() override;
+    explicit GrainMode() : ModeModule(name) {};
+    ~GrainMode() override;
 
     void begin() override;
     void handle() override;

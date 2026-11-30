@@ -2,21 +2,22 @@
 
 #include "modules/ServiceModule.h"
 
-#include <ESPAsyncWebServer.h>
+#include <WebServer.h>
 #include <array>
 #include <span>
+#include <string_view>
 
 class WebServerService final : public ServiceModule
 {
 public:
     static constexpr std::string_view name{"Web server"};
 
-    static constexpr std::array<char, 11U> etag(std::span<const uint8_t> data)
+    static constexpr std::array<char, 11U> etag(std::span<const char> data)
     {
         uint32_t hash{2'166'136'261UL};
-        for (const uint8_t byte : data)
+        for (const char byte : data)
         {
-            hash ^= byte;
+            hash ^= static_cast<uint8_t>(byte);
             hash *= 16'777'619UL;
         }
         std::array<char, 11U> out{{'"', '0', '0', '0', '0', '0', '0', '0', '0', '"', '\0'}};
@@ -28,14 +29,13 @@ public:
         return out;
     }
 
-    explicit WebServerService() : ServiceModule(name) {};
+    explicit WebServerService() : ServiceModule(name) {}
 
-    static inline AsyncWebServer http{80U};
+    static inline WebServer http{80U};
 
     void begin();
-
-    static void onEmpty(AsyncWebServerRequest *request);
+    void handle();
 
 private:
-    static void onNotFound(AsyncWebServerRequest *request);
+    static void onNotFound();
 };

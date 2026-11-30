@@ -1,9 +1,9 @@
+import pathlib
 import typing
 
 if typing.TYPE_CHECKING:
+    from ..components.types import Node
     from ..kortlinje import Kortlinje
-else:
-    pass
 
 
 class Mqtt:
@@ -19,3 +19,17 @@ class Mqtt:
         mqtt = self.project.toml.setdefault("mqtt", {})
         for key in ("host", "username", "password"):
             mqtt.setdefault(key, "")
+
+    def finalize(self) -> None:
+        self.project.env.AddBuildMiddleware(self._callback, "*")
+
+    @staticmethod
+    def _callback(node: "Node") -> "Node | None":
+        path = pathlib.Path(node.srcnode().get_path())
+        if (
+            "libdeps" in path.parts
+            and "LWMQTT" in path.parts
+            and path.name not in {"client.c", "helpers.c", "packet.c", "string.c"}
+        ):
+            return None
+        return node

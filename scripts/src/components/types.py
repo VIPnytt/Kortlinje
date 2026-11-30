@@ -57,12 +57,20 @@ class Node:
         """Check whether the node exists on the filesystem."""
         raise NotImplementedError
 
+    def get_abspath(self) -> str:
+        """Return the absolute path string representation of the node."""
+        raise NotImplementedError
+
     def get_executor(self) -> Executor:
         """Return the action executor bound to this node."""
         raise NotImplementedError
 
     def get_path(self) -> str:
         """Return the path string representation of the node."""
+        raise NotImplementedError
+
+    def srcnode(self) -> "Node":
+        """Return the original source node corresponding to this variant-dir node."""
         raise NotImplementedError
 
 
@@ -72,6 +80,21 @@ class Environment:
 
         Returns:
             str: The value associated with the key
+        """
+        raise NotImplementedError
+
+    def AddBuildMiddleware(
+        self,
+        callback: (
+            collections.abc.Callable[[Node], Node | None] | collections.abc.Callable[["Environment", Node], Node | None]
+        ),
+        pattern: str | None = None,
+    ) -> None:
+        """Register a middleware callback to inspect, modify, or exclude build source nodes.
+
+        Parameters:
+            callback (collections.abc.Callable): A function accepting ``(node)`` or ``(env, node)`` and returning a ``Node`` or ``None`` to exclude it from the build.
+            pattern (str | None): Optional glob pattern restricting which source file paths invoke the middleware.
         """
         raise NotImplementedError
 
@@ -154,6 +177,18 @@ class Environment:
 
         Returns:
             Node: The resolved directory node.
+        """
+        raise NotImplementedError
+
+    def Dump(self, *key: str, format: typing.Literal["pretty", "json"] = "pretty") -> str:
+        """Serialize environment construction variables to a formatted string.
+
+        Parameters:
+            *key (str): Optional variable name(s) to dump; dumps the entire environment if omitted.
+            format (typing.Literal["pretty", "json"]): Output format, either 'pretty' or 'json'.
+
+        Returns:
+            str: The formatted string representation of the environment or selected variables.
         """
         raise NotImplementedError
 

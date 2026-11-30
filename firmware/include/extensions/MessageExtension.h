@@ -44,7 +44,7 @@ private:
     static inline std::string fontName{SmallFont::name};
     static inline std::string message{};
 
-    std::array<bool, Display::grid::pixels> frame{};
+    std::array<uint8_t, Display::grid::bytes> frame{};
 
     std::optional<TextHandler> text{};
 

@@ -7,9 +7,10 @@
 class HumidityMode final : public ModeModule
 {
 private:
-    static inline bool pending{false};
+    static inline volatile bool pending{false};
+    bool tick{true};
 
-    static inline uint8_t humidity{0U};
+    static inline volatile uint8_t humidity{0U};
 
     void transmit();
 
@@ -20,6 +21,8 @@ public:
 
     void handle() override;
     void onHomeAssistant(JsonDocument &discovery, std::string_view unique) override;
+    void onReceive(JsonObjectConst payload, std::string_view source) override;
 
     static void set(uint8_t _humidity);
+    static void set(float _humidity);
 };

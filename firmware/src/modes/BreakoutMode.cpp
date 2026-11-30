@@ -4,6 +4,7 @@
 #include "handlers/TextHandler.h"
 
 #include <algorithm>
+#include <api\Common.h>
 #include <cmath>
 #include <numbers>
 

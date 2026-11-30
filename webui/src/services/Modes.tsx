@@ -3,13 +3,7 @@ import { type Component, createSignal, For, Match, Switch } from "solid-js";
 
 import { Icon } from "../components/Icon";
 import { WebSocketWS } from "../extensions/WebSocket";
-import {
-  Main as ExtensionWebUIMain,
-  SidebarSection,
-  SidebarSectionSecondary,
-  MainSecondary as WebUIMain,
-  WebUIPath,
-} from "../extensions/WebUI";
+import { SidebarSection, SidebarSectionSecondary, WebUiPath } from "../extensions/WebUi";
 import {
   Main as ModeAnimationMain,
   name as ModeAnimationName,
@@ -34,7 +28,8 @@ import {
   Sidebar as ModeTickerSidebar,
 } from "../modes/Ticker";
 import { name as ModeWeatherName, Sidebar as ModeWeatherSidebar } from "../modes/Weather";
-import { DisplayPowerSet } from "./Display";
+import { MainSecondary as DeviceMainSecondary } from "./Device";
+import { MainPreview as DisplayMainPreview, DisplayPowerSet } from "./Display";
 
 export const name = "Modes";
 
@@ -50,7 +45,7 @@ export const receiver = (json: { collection?: string[]; mode?: string }) => {
 };
 
 export const Main: Component = () => (
-  <Switch fallback={<ExtensionWebUIMain />}>
+  <Switch fallback={<DisplayMainPreview />}>
     <Match when={getMode() === ModeAnimationName}>
       <ModeAnimationMain />
     </Match>
@@ -122,11 +117,11 @@ export const SidebarSecondary: Component = () => (
 );
 
 export const MainThird: Component = () => (
-  <Switch fallback={<WebUIMain />}>
-    <Match when={WebUIPath() === `/${name.toLowerCase()}/${ModeCountdownName.toLowerCase()}`}>
+  <Switch fallback={<DeviceMainSecondary />}>
+    <Match when={WebUiPath() === `/${name.toLowerCase()}/${ModeCountdownName.toLowerCase()}`}>
       <ModeCountdownMain />
     </Match>
-    <Match when={WebUIPath() === `/${name.toLowerCase()}/${ModeTickerName.toLowerCase()}`}>
+    <Match when={WebUiPath() === `/${name.toLowerCase()}/${ModeTickerName.toLowerCase()}`}>
       <ModeTickerMain />
     </Match>
   </Switch>

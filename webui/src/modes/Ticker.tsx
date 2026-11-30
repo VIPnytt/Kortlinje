@@ -1,11 +1,11 @@
-import { mdiFormatFont, mdiFormatText, mdiMessage } from "@mdi/js";
+import { mdiAlphabetical, mdiFormatFont, mdiFormatText } from "@mdi/js";
 import { type Component, createSignal, For } from "solid-js";
 
 import { Icon } from "../components/Icon";
 import { Toast } from "../components/Toast";
 import { Tooltip } from "../components/Tooltip";
 import { WebSocketWS } from "../extensions/WebSocket";
-import { SidebarSection } from "../extensions/WebUI";
+import { SidebarSection } from "../extensions/WebUi";
 import { name as DisplayName, DisplayPower } from "../services/Display";
 import { FontsCollection } from "../services/Fonts";
 import { ModesMode, name as ModesName } from "../services/Modes";
@@ -23,7 +23,7 @@ export const receiver = (json: { font?: string; message?: string }) => {
 };
 
 export const Link: Component = () => (
-  <Tooltip text="Text ticker">
+  <Tooltip text={`Text ${name.toLowerCase()}`}>
     <a class="link" href={`#/${ModesName.toLowerCase()}/${name.toLowerCase()}`}>
       <Icon class="mr-2" path={mdiFormatText} />
       {name}
@@ -143,7 +143,7 @@ export const Main: Component = () => {
               onClick={handleSave}
               type="button"
             >
-              <Icon class="mr-2" path={mdiMessage} />
+              <Icon class="mr-2" path={mdiAlphabetical} />
               Display
             </button>
           </div>

@@ -1,6 +1,7 @@
 #include "modes/WaveformMode.h"
 
 #include <algorithm>
+#include <cmath>
 
 WaveformMode::~WaveformMode() { cancel_repeating_timer(&timer); }
 

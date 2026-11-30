@@ -4,92 +4,74 @@
 #include "services/WebServerService.h"
 
 #include <HTTPClient.h>
-#include <algorithm>
+#include <string>
+#include <string_view>
+#include <uri/UriBraces.h>
 
 /**
  * @brief Registers the RESTful GET and PATCH endpoint handlers.
  */
 void RestExtension::begin()
 {
-    WebServerService::http.on(AsyncURIMatcher::dir("/rest/"), WebRequestMethod::HTTP_GET, &onGet);
-    WebServerService::http.on(
-        AsyncURIMatcher::dir("/rest/"), WebRequestMethod::HTTP_PATCH, &WebServerService::onEmpty, nullptr, &onPatch);
+    WebServerService::http.on(UriBraces("/rest/{}"), HTTP_GET, &onGet);
+    WebServerService::http.on(UriBraces("/rest/{}"), HTTP_PATCH, &onPatch);
 }
 
-void RestExtension::onGet(AsyncWebServerRequest *request)
+void RestExtension::onGet()
 {
-    const String &url{request->url()};
-    const std::string_view module{url.c_str() + prefixLength, url.length() - prefixLength};
+    WebServer &http{WebServerService::http};
+    const String &arg{http.pathArg(0)};
+    const std::string_view module{arg.c_str(), arg.length()};
     const JsonObjectConst transmits{DeviceService::getTransmits()};
     const JsonVariantConst target{module.empty() ? JsonVariantConst{transmits} : transmits[module]};
     if (!target.isNull())
     {
-        AsyncResponseStream *response{request->beginResponseStream("application/json")};
-        response->setCode(t_http_codes::HTTP_CODE_OK);
-        serializeJson(target, *response);
-        request->send(response);
+        std::string body{};
+        body.reserve(measureJson(target));
+        serializeJson(target, body);
+        http.send_P(t_http_codes::HTTP_CODE_OK, "application/json", body.data(), body.size());
     }
     else
     {
-        request->send(t_http_codes::HTTP_CODE_NO_CONTENT);
+        http.send(t_http_codes::HTTP_CODE_NO_CONTENT);
     }
 }
 
-void RestExtension::onPatch(AsyncWebServerRequest *request, const uint8_t *data, size_t len, size_t index, size_t total)
+void RestExtension::onPatch()
 {
-    const bool final{index + len == total};
-    if (request->contentType() == "application/json")
+    WebServer &http{WebServerService::http};
+    if (http.hasHeader("Content-Type"))
     {
-        if (index != 0U || len != total)
+        const String &contentType{http.header("Content-Type")};
+        if (std::string_view{contentType.c_str(), contentType.length()}.starts_with("application/json"))
         {
-            if (index == 0U)
+            const String &body{http.arg("plain")};
+            JsonDocument doc{};
+            if (deserializeJson(doc, body.c_str(), body.length()) == DeserializationError::Code::Ok &&
+                doc.is<JsonObjectConst>())
             {
-                buffer.resize(total);
-            }
-            if (index + len <= buffer.size())
-            {
-                std::copy_n(data, len, buffer.begin() + static_cast<std::ptrdiff_t>(index));
-            }
-            if (!final)
-            {
-                return;
-            }
-            data = buffer.data();
-            len = buffer.size();
-        }
-        JsonDocument doc{};
-        const DeserializationError error{deserializeJson(doc, data, len)};
-        if (!buffer.empty())
-        {
-            buffer.clear();
-            buffer.shrink_to_fit();
-        }
-        if (error == DeserializationError::Code::Ok && doc.is<JsonObjectConst>())
-        {
-            const String &url{request->url()};
-            const std::string_view destination{url.c_str() + prefixLength, url.length() - prefixLength};
-            if (!destination.empty())
-            {
-                DeviceService::receive(doc.as<JsonObjectConst>(), name, destination);
-            }
-            else
-            {
-                for (const JsonPairConst pair : doc.as<JsonObjectConst>())
+                const String &arg{http.pathArg(0)};
+                const std::string_view destination{arg.c_str(), arg.length()};
+                if (!destination.empty())
                 {
-                    if (pair.value().is<JsonObjectConst>())
+                    DeviceService::receive(doc.as<JsonObjectConst>(), name, destination);
+                }
+                else
+                {
+                    for (const JsonPairConst pair : doc.as<JsonObjectConst>())
                     {
-                        DeviceService::receive(pair.value().as<JsonObjectConst>(),
-                                               name,
-                                               std::string_view{pair.key().c_str(), pair.key().size()});
+                        if (pair.value().is<JsonObjectConst>())
+                        {
+                            DeviceService::receive(pair.value().as<JsonObjectConst>(),
+                                                   name,
+                                                   std::string_view{pair.key().c_str(), pair.key().size()});
+                        }
                     }
                 }
+                http.send(t_http_codes::HTTP_CODE_NO_CONTENT);
+                return;
             }
-            request->send(t_http_codes::HTTP_CODE_NO_CONTENT);
-            return;
         }
     }
-    if (final)
-    {
-        request->send(t_http_codes::HTTP_CODE_BAD_REQUEST);
-    }
+    http.send(t_http_codes::HTTP_CODE_BAD_REQUEST);
 }

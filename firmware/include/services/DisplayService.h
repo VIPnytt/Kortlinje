@@ -4,6 +4,7 @@
 #include "modules/ServiceModule.h"
 
 #include <array>
+#include <bit>
 #include <span>
 #include <string>
 
@@ -66,7 +67,6 @@ public:
     static void onHomeAssistant(JsonDocument &discovery, std::string_view unique);
     static void onReceive(JsonObjectConst payload, std::string_view source);
     static void setBrightness(Brightness _brightness);
-    static void setFrame(std::span<const bool, Display::grid::pixels> _frame);
     static void setFrame(std::span<const uint8_t, Display::grid::bytes> _frame);
     static void setPixel(uint8_t x, uint8_t y, bool lit);
     static void setPixel(size_t idx, bool lit);
@@ -78,20 +78,27 @@ public:
     [[nodiscard]] static bool getPixel(Symbol symbol);
     [[nodiscard]] static bool getPower();
 
-    [[nodiscard]] static std::span<const bool, Display::grid::pixels> getFrame();
+    [[nodiscard]] static std::array<uint8_t, Display::grid::bytes> getFrame();
 
     [[nodiscard]] static Brightness getBrightness();
 
 private:
     static constexpr size_t leds{(Display::grid::pixels + 0x7FU) & ~0x7FU};
-
     static constexpr size_t chips{leds >> 7U};
+    static constexpr size_t words{leds >> 5U};
+    static constexpr uint32_t gridTailMask{(0b1U << (Display::grid::pixels & 31U)) - 1U};
+
+    static_assert(std::endian::native == std::endian::little);
+    static_assert(words * sizeof(uint32_t) == Display::grid::bytes);
+    static_assert((Display::grid::pixels & 31U) != 0U);
 
     static inline bool pending{false};
     static inline bool power{false};
     static inline bool render{false};
 
-    static inline std::array<bool, leds> frame{};
+    static inline std::array<uint32_t, words> frame{};
+
+    static inline std::array<size_t, chips> txBank{};
 
     std::array<uint, chips> sclk{
         Kortlinje::pin::display_sclk1,
@@ -106,7 +113,10 @@ private:
 
     alignas(4U) std::array<std::array<uint8_t, 16U>, chips> vkBuffer{};
 
-    alignas(4U) static inline std::array<std::array<uint32_t, 19U>, chips> txBuffer{};
+    alignas(4U) static inline std::array<std::array<std::array<uint16_t, 18U>, 2U>, chips> txBuffer{};
 
     static inline Brightness brightness{Brightness::DUTY14};
+
+    static void fillBits(size_t offset, size_t count, bool lit);
+    static void setBit(size_t idx, bool lit);
 };

@@ -1,5 +1,7 @@
 #include "modes/NoiseMode.h"
 
+#include <api\Common.h>
+
 NoiseMode::~NoiseMode() { cancel_repeating_timer(&timer); }
 
 void NoiseMode::begin()

@@ -2,82 +2,63 @@
 
 #include "extensions/WebUiExtension.h"
 #include "services/DeviceService.h"
-#include "services/WebServerService.h"
 
-#include <vector>
+#include <string>
 
 void WebSocketExtension::begin()
 {
-    socket.onEvent(&onEvent);
-    WebServerService::http.addHandler(&socket);
+    socket.onConnect(&onConnect);
+    socket.onMessage(&onMessage);
+    socket.begin();
 }
 
-void WebSocketExtension::handle() { socket.cleanupClients(); }
+void WebSocketExtension::handle() { socket.handle(); }
 
-void WebSocketExtension::onEvent(AsyncWebSocket *server, AsyncWebSocketClient *client, AwsEventType type, void *arg,
-                                 const uint8_t *data, size_t len)
+void WebSocketExtension::onConnect(uint8_t clientId)
 {
-    switch (type)
+    const JsonObjectConst transmits{DeviceService::getTransmits()};
+    std::string message{};
+    message.reserve(measureJson(transmits));
+    serializeJson(transmits, message);
+    static_cast<void>(socket.sendText(clientId, message));
+    WebUiExtension::render = true;
+}
+
+void WebSocketExtension::onMessage(uint8_t clientId, bool isBinary, std::span<const uint8_t> payload)
+{
+    static_cast<void>(clientId);
+    if (isBinary)
     {
-    case AwsEventType::WS_EVT_CONNECT:
-    {
-        const JsonObjectConst transmits{DeviceService::getTransmits()};
-        const size_t length{measureJson(transmits)};
-        std::vector<char> message(length + 1U);
-        serializeJson(transmits, message.data(), length + 1U);
-        client->text(message.data(), length);
-        WebUiExtension::render = true;
+        return;
     }
-    break;
-    case AwsEventType::WS_EVT_DATA:
+
+    JsonDocument doc{};
+    if (deserializeJson(doc, payload.data(), payload.size()) == DeserializationError::Code::Ok &&
+        doc.is<JsonObjectConst>())
     {
-        const AwsFrameInfo *info{static_cast<AwsFrameInfo *>(arg)};
-        if (info->message_opcode == AwsFrameType::WS_TEXT)
+        for (const JsonPairConst pair : doc.as<JsonObjectConst>())
         {
-            if (info->final == 0U || info->index != 0U || info->index + len != info->len)
+            if (pair.value().is<JsonObjectConst>())
             {
-                if (info->num == 0U && info->index == 0U)
-                {
-                    buffer.clear();
-                }
-                const std::span<const uint8_t> chunk{data, len};
-                buffer.insert(buffer.end(), chunk.begin(), chunk.end());
-                if (info->final == 0U || info->index + len != info->len)
-                {
-                    return;
-                }
-                data = buffer.data();
-                len = buffer.size();
-            }
-            JsonDocument doc{};
-            if (deserializeJson(doc, data, len) == DeserializationError::Code::Ok && doc.is<JsonObjectConst>())
-            {
-                for (const JsonPairConst pair : doc.as<JsonObjectConst>())
-                {
-                    if (pair.value().is<JsonObjectConst>())
-                    {
-                        DeviceService::receive(pair.value().as<JsonObjectConst>(),
-                                               name,
-                                               std::string_view(pair.key().c_str(), pair.key().size()));
-                    }
-                }
+                DeviceService::receive(
+                    pair.value().as<JsonObjectConst>(), name, std::string_view{pair.key().c_str(), pair.key().size()});
             }
         }
-    }
-    break;
-    default:
-        break;
     }
 }
 
 void WebSocketExtension::onTransmit(JsonObjectConst payload, std::string_view source)
 {
+    if (socket.count() == 0U)
+    {
+        return;
+    }
     JsonDocument doc{};
     doc[source].set(payload);
-    const size_t length{measureJson(doc)};
-    std::vector<char> message(length + 1U);
-    serializeJson(doc, message.data(), length + 1U);
-    socket.textAll(message.data(), length);
+    std::string message{};
+    message.reserve(measureJson(doc));
+    serializeJson(doc, message);
+    static_cast<void>(socket.textAll(message));
 }
 
-AsyncWebSocket &WebSocketExtension::server() { return socket; }
+WebSocketHandler &WebSocketExtension::server() { return socket; }

@@ -5,7 +5,6 @@
 #include "services/DeviceService.h"
 #include "services/ModesService.h"
 
-#include <algorithm>
 #include <span>
 
 /**
@@ -26,11 +25,11 @@ void SignExtension::handle()
     {
         pending = false;
         tick = false;
-        if (!enabled)
+        if (!active)
         {
             ModesService::setActive(false);
-            std::ranges::copy(DisplayService::getFrame(), frame.begin());
-            enabled = true;
+            frame = DisplayService::getFrame();
+            active = true;
         }
         DisplayService::fillFrame(false);
         BitmapHandler(std::span<const uint64_t>{bitmap}).draw();
@@ -45,12 +44,12 @@ void SignExtension::handle()
         doc["event"].set("sign");
         DeviceService::transmit(doc.as<JsonObjectConst>(), name, false);
     }
-    else if (tick && enabled && DisplayService::getPower())
+    else if (tick && active && DisplayService::getPower())
     {
         tick = false;
         DisplayService::setFrame(frame);
         ModesService::setActive(true);
-        enabled = false;
+        active = false;
     }
 }
 

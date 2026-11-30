@@ -13,7 +13,7 @@ void StreamMode::begin()
 {
     if (udp.listen(4'048U))
     {
-        udp.onPacket(&onDistributedDisplayProtocol);
+        udp.onPacket(&onPacket);
     }
 }
 
@@ -22,15 +22,12 @@ void StreamMode::begin()
  *
  * @param packet UDP packet containing a supported protocol header followed by a complete display frame.
  */
-void StreamMode::onDistributedDisplayProtocol(AsyncUDPPacket packet)
+void StreamMode::onPacket(AsyncUDPPacket packet)
 {
     const std::span<const uint8_t> data{packet.data(), packet.length()};
-    if (packet.length() == 10U + Display::grid::bytes && (data.front() & (0b1U << 4U)) == 0U)
+    if (!data.empty() &&
+        data.size() == ((data.front() & (0b1U << 4U)) == 0U ? 10U + Display::grid::bytes : 14U + Display::grid::bytes))
     {
-        DisplayService::setFrame(static_cast<std::span<const uint8_t, Display::grid::bytes>>(data.subspan(10U)));
-    }
-    else if (packet.length() == 14U + Display::grid::bytes && (data.front() & (0b1U << 4U)) != 0U)
-    {
-        DisplayService::setFrame(static_cast<std::span<const uint8_t, Display::grid::bytes>>(data.subspan(14U)));
+        DisplayService::setFrame(data.last<Display::grid::bytes>());
     }
 }

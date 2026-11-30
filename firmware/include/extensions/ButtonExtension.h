@@ -8,13 +8,7 @@
 class ButtonExtension final : public ExtensionModule
 {
 private:
-    static constexpr uint channel{NUM_DMA_CHANNELS - 1U};
-
-    static constexpr uint32_t count{0b1U << 3U};
-
-    static constexpr float divider{static_cast<float>(0xFFFFU)};
-
-    enum class Button : uint8_t
+    enum class ButtonPress : uint8_t
     {
         NONE,
         ALARM,
@@ -30,7 +24,7 @@ private:
 
     struct Ladder
     {
-        bool pressed{false};
+        volatile bool pressed{false};
         volatile bool ready{false};
         uint8_t margin{0U};
         uint16_t high{0U};
@@ -38,16 +32,13 @@ private:
         uint16_t low{0U};
         uint16_t medium{0U};
         const uint pin{0U};
-        const Button _high{Button::UNKNOWN};
-        const Button _low{Button::UNKNOWN};
-        const Button _medium{Button::UNKNOWN};
-        const Button _zero{Button::UNKNOWN};
-        volatile Button state{Button::UNKNOWN};
+        const ButtonPress _high{ButtonPress::UNKNOWN};
+        const ButtonPress _low{ButtonPress::UNKNOWN};
+        const ButtonPress _medium{ButtonPress::UNKNOWN};
+        const ButtonPress _zero{ButtonPress::UNKNOWN};
+        volatile ButtonPress state{ButtonPress::UNKNOWN};
     };
 
-    static inline volatile bool enabled{true};
-
-    static inline uint16_t bursts{0U};
     static inline volatile uint16_t raw{0U};
 
     static inline Ladder rear{
@@ -59,11 +50,11 @@ private:
         low : 0U,
         medium : 0U,
         pin : Kortlinje::pin::button_rear,
-        _high : Button::DOWN,
-        _low : Button::ALARM,
-        _medium : Button::UP,
-        _zero : Button::SET,
-        state : Button::NONE,
+        _high : ButtonPress::DOWN,
+        _low : ButtonPress::ALARM,
+        _medium : ButtonPress::UP,
+        _zero : ButtonPress::SET,
+        state : ButtonPress::NONE,
     };
     static inline Ladder top{
         pressed : false,
@@ -74,11 +65,11 @@ private:
         low : 0U,
         medium : 0U,
         pin : Kortlinje::pin::button_top,
-        _high : Button::CYCLE,
-        _low : Button::DISMISS,
-        _medium : Button::BRIGHTNESS,
-        _zero : Button::SNOOZE,
-        state : Button::NONE,
+        _high : ButtonPress::CYCLE,
+        _low : ButtonPress::DISMISS,
+        _medium : ButtonPress::BRIGHTNESS,
+        _zero : ButtonPress::SNOOZE,
+        state : ButtonPress::NONE,
     };
     static inline Ladder *active{&rear};
 
@@ -89,7 +80,7 @@ private:
     void dismiss();
     void minus();
     void plus();
-    void process(Button button);
+    void process(ButtonPress button);
     void snooze();
 
     static void onInterrupt();
@@ -103,7 +94,7 @@ public:
     void begin() override;
     void handle() override;
 
-    static void enable();
+    static void releaseAdc();
 
-    [[nodiscard]] static bool isEnabled();
+    [[nodiscard]] static bool tryAcquireAdc();
 };

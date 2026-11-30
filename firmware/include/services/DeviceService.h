@@ -11,6 +11,8 @@
 #include <ArduinoJson.h>
 #include <RP2040Support.h>
 #include <atomic>
+#include <list>
+#include <pico/time.h>
 #include <string>
 
 class DeviceService final : public ServiceModule
@@ -38,13 +40,28 @@ public:
     [[nodiscard]] static JsonObjectConst getTransmits();
 
 private:
+    struct PendingTransmit
+    {
+        JsonDocument payload{};
+        std::string_view source{};
+        bool retain{true};
+    };
+
     static constexpr uint8_t samples{(0b1U << 16U) / (0b1U << ADC_RESOLUTION)};
+
+    static inline volatile bool sensorsPending{false};
 
     float temperature{.0F};
 
     float voltage{.0F};
 
     std::atomic<bool> alive{false};
+
+    static inline std::atomic<bool> transmitPending{false};
+
+    static inline std::atomic_flag transmitLock{};
+
+    repeating_timer_t timer{};
 
     std::string latest{};
 
@@ -58,12 +75,17 @@ private:
 
     static inline JsonDocument transmits{};
 
+    static inline std::list<PendingTransmit> transmitQueue{};
+
     ModesService modes{};
 
     WebServerService webServer{};
 
+    void readSensors();
     void release();
     void transmit();
 
-    [[nodiscard]] uint16_t getSamples();
+    [[nodiscard]] static bool onTimer(repeating_timer_t *rt);
+
+    [[nodiscard]] static uint16_t getSamples();
 };

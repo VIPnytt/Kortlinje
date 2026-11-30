@@ -3,6 +3,7 @@
 #include "services/DisplayService.h"
 
 #include <algorithm>
+#include <api\Common.h>
 #include <array>
 
 GameOfLifeMode::~GameOfLifeMode() { cancel_repeating_timer(&timer); }

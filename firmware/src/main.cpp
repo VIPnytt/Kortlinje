@@ -1,6 +1,10 @@
 
 #include "services/DeviceService.h"
 
+#include <RP2040Support.h>
+
+bool core1_separate_stack = true;
+
 DeviceService device{};
 
 void setup() { device.begin0(); }

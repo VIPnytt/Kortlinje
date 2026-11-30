@@ -101,13 +101,26 @@ void WeatherMode::draw()
 {
     const BitmapHandler bitmap(getSign(condition.value()));
     const KortlinjeFont font;
-    const TextHandler text(
-        std::format(Kortlinje::device::temperature_unit == "K" ? "{:d}" : "{:d}°", temperature.value()), font);
-    const uint8_t textWidth{text.getWidth()};
-    const uint8_t marginsX{static_cast<uint8_t>(max(0U, Display::grid::columns - bitmap.getWidth() - textWidth) / 3U)};
-    DisplayService::fillFrame(false);
-    bitmap.draw(marginsX);
-    text.draw(Display::grid::maxX - textWidth - marginsX);
+    if constexpr (Kortlinje::device::temperature_unit == "K")
+    {
+        const TextHandler text(std::format("{}", temperature.value()), font);
+        const uint16_t textWidth{text.getWidth()};
+        const uint8_t marginsX{
+            static_cast<uint8_t>(max(0U, Display::grid::columns - bitmap.getWidth() - textWidth) / 3U)};
+        DisplayService::fillFrame(false);
+        bitmap.draw(marginsX);
+        text.draw(Display::grid::maxX - textWidth - marginsX);
+    }
+    else
+    {
+        const TextHandler text(std::format("{}°", temperature.value()), font);
+        const uint16_t textWidth{text.getWidth()};
+        const uint8_t marginsX{
+            static_cast<uint8_t>(max(0U, Display::grid::columns - bitmap.getWidth() - textWidth) / 3U)};
+        DisplayService::fillFrame(false);
+        bitmap.draw(marginsX);
+        text.draw(Display::grid::maxX - textWidth - marginsX);
+    }
 }
 
 int WeatherMode::fetch(const char *url, std::vector<char> &body)

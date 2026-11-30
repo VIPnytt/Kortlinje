@@ -14,7 +14,7 @@ private:
 
     static inline volatile alarm_id_t alarmId{0L};
 
-    bool enabled{true};
+    bool detecting{true};
 
     void transmit();
     static void cancelAlarm();
@@ -32,8 +32,8 @@ public:
     void handle() override;
     void onHomeAssistant(JsonDocument &discovery, std::string_view unique) override;
     void onReceive(JsonObjectConst payload, std::string_view source) override;
-    void setEnabled(bool enable);
+    void setDetection(bool detect);
 
-    [[nodiscard]] bool getEnabled() const;
-    [[nodiscard]] bool getDetected() const;
+    [[nodiscard]] bool isDetecting() const;
+    [[nodiscard]] bool isLit() const;
 };

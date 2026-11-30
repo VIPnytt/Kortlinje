@@ -1,5 +1,7 @@
 #include "modes/LeafFallMode.h"
 
+#include <api\Common.h>
+
 LeafFallMode::~LeafFallMode() { cancel_repeating_timer(&timer); }
 
 /**

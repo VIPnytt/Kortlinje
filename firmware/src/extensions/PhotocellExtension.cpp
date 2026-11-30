@@ -16,56 +16,64 @@
 #include <meta>
 #include <string>
 
+namespace Photocell
+{
+constexpr uint offset{PIO_INSTRUCTION_COUNT - photocell_program.length};
+constexpr uint offsetE9{PIO_INSTRUCTION_COUNT - photocell_e9_program.length};
+constexpr uint sm0{0U};
+} // namespace Photocell
+
 void PhotocellExtension::configure()
 {
     if constexpr (Kortlinje::board::type == "RP2350" && Kortlinje::board::revision <= 0xA2U)
     {
-        pio_add_program_at_offset(pio0, &photocell_e9_program, PIO_INSTRUCTION_COUNT - photocell_e9_program.length);
+        pio_add_program_at_offset(pio2, &photocell_e9_program, Photocell::offsetE9);
     }
     else
     {
-        pio_add_program_at_offset(pio0, &photocell_program, PIO_INSTRUCTION_COUNT - photocell_program.length);
+        pio_add_program_at_offset(pio2, &photocell_program, Photocell::offset);
     }
-    pio_sm_claim(pio0, NUM_PIO_STATE_MACHINES - 1U);
+    pio_sm_claim(pio2, Photocell::sm0);
 }
 
 void PhotocellExtension::begin()
 {
-    ConfigHandler::get(name, "enabled", enabled);
+    ConfigHandler::get(name, "detecting", detecting);
     if constexpr (Kortlinje::board::type == "RP2350" && Kortlinje::board::revision <= 0xA2U)
     {
-        pio_sm_config config{
-            photocell_e9_program_get_default_config(PIO_INSTRUCTION_COUNT - photocell_e9_program.length)};
-        sm_config_set_set_pins(&config, Kortlinje::pin::light_sense, 1U);
-        sm_config_set_in_pins(&config, Kortlinje::pin::light_sense);
+        pio_sm_config config{photocell_e9_program_get_default_config(Photocell::offsetE9)};
+        sm_config_set_jmp_pin(&config, Kortlinje::pin::light_sense);
+        sm_config_set_sideset_pins(&config, Kortlinje::pin::light_sense);
         sm_config_set_clkdiv_int_frac8(&config, static_cast<uint32_t>(F_CPU) / (0b1UL << 21U), 0U);
-        sm_config_set_in_shift(&config, false, false, 0U);
-        pio_gpio_init(pio0, Kortlinje::pin::light_sense);
+        sm_config_set_in_shift(&config, false, true, 32U);
+        pio_gpio_init(pio2, Kortlinje::pin::light_sense);
         gpio_disable_pulls(Kortlinje::pin::light_sense);
         gpio_set_input_enabled(Kortlinje::pin::light_sense, true);
         gpio_set_drive_strength(Kortlinje::pin::light_sense, gpio_drive_strength::GPIO_DRIVE_STRENGTH_2MA);
-        pio_sm_set_consecutive_pindirs(pio0, NUM_PIO_STATE_MACHINES - 1U, Kortlinje::pin::light_sense, 1U, false);
-        pio_sm_init(pio0, NUM_PIO_STATE_MACHINES - 1U, PIO_INSTRUCTION_COUNT - photocell_e9_program.length, &config);
+        pio_sm_set_pins_with_mask(pio2, Photocell::sm0, 0U, 1U << Kortlinje::pin::light_sense);
+        pio_sm_set_consecutive_pindirs(pio2, Photocell::sm0, Kortlinje::pin::light_sense, 1U, false);
+        pio_sm_init(pio2, Photocell::sm0, Photocell::offsetE9 + photocell_e9_wrap_target, &config);
+        pio_sm_exec(pio2, Photocell::sm0, pio_encode_mov(pio_src_dest::pio_osr, pio_src_dest::pio_null));
     }
     else
     {
-        pio_sm_config config{photocell_program_get_default_config(PIO_INSTRUCTION_COUNT - photocell_program.length)};
+        pio_sm_config config{photocell_program_get_default_config(Photocell::offset)};
         sm_config_set_in_pins(&config, Kortlinje::pin::light_sense);
-        sm_config_set_clkdiv_int_frac8(&config, static_cast<uint32_t>(F_CPU) / (0b1UL << 21U), 0U);
-        sm_config_set_in_shift(&config, false, false, 0U);
-        pio_gpio_init(pio0, Kortlinje::pin::light_sense);
+        sm_config_set_clkdiv_int_frac8(&config, 0U, 0U);
+        sm_config_set_in_shift(&config, false, true, 32U);
+        pio_gpio_init(pio2, Kortlinje::pin::light_sense);
         gpio_disable_pulls(Kortlinje::pin::light_sense);
         gpio_set_input_enabled(Kortlinje::pin::light_sense, true);
-        pio_sm_init(pio0, NUM_PIO_STATE_MACHINES - 1U, PIO_INSTRUCTION_COUNT - photocell_program.length, &config);
+        pio_sm_init(pio2, Photocell::sm0, Photocell::offset, &config);
+        pio_sm_exec(pio2, Photocell::sm0, pio_encode_set(pio_src_dest::pio_x, 1U));
     }
-    pio_sm_clear_fifos(pio0, NUM_PIO_STATE_MACHINES - 1U);
-    pio_interrupt_clear(pio0, 1U);
-    pio_set_irq1_source_enabled(pio0, pio_interrupt_source::pis_interrupt1, true);
-    irq_set_exclusive_handler(irq_num_rp2350::PIO0_IRQ_1, &onPio);
-    irq_set_enabled(irq_num_rp2350::PIO0_IRQ_1, true);
-    if (enabled)
+    pio_sm_clear_fifos(pio2, Photocell::sm0);
+    irq_set_exclusive_handler(irq_num_rp2350::PIO2_IRQ_0, &onPio);
+    pio_set_irq0_source_enabled(pio2, pio_interrupt_source::pis_sm0_rx_fifo_not_empty, true);
+    irq_set_enabled(irq_num_rp2350::PIO2_IRQ_0, true);
+    if (detecting)
     {
-        pio_sm_set_enabled(pio0, NUM_PIO_STATE_MACHINES - 1U, true);
+        pio_sm_set_enabled(pio2, Photocell::sm0, true);
     }
 }
 
@@ -74,7 +82,7 @@ void PhotocellExtension::handle()
     if (pending)
     {
         pending = false;
-        if (enabled)
+        if (detecting)
         {
             DisplayService::setPower(lit);
         }
@@ -92,9 +100,9 @@ void PhotocellExtension::cancelAlarm()
     }
 }
 
-bool PhotocellExtension::getDetected() const { return lit; }
+bool PhotocellExtension::isDetecting() const { return detecting; }
 
-bool PhotocellExtension::getEnabled() const { return enabled; }
+bool PhotocellExtension::isLit() const { return lit; }
 
 int64_t __time_critical_func(PhotocellExtension::onAlarm)(alarm_id_t id, void *user_data)
 {
@@ -116,9 +124,9 @@ void PhotocellExtension::onHomeAssistant(JsonDocument &discovery, std::string_vi
 {
     constexpr std::string_view stateTopic{std::define_static_string(std::string{MqttExtension::topicPrefix} + name)};
     {
-        constexpr std::string_view id{std::define_static_string(std::string{name} + "_enabled")};
+        constexpr std::string_view id{std::define_static_string(std::string{name} + "_detect")};
         JsonObject component{discovery[HomeAssistant::Abbreviations::components][id].to<JsonObject>()};
-        component[HomeAssistant::Abbreviations::command_template].set(R"({"enabled":{{value}}})");
+        component[HomeAssistant::Abbreviations::command_template].set(R"({"detect":{{value}}})");
         component[HomeAssistant::Abbreviations::command_topic].set(
             std::define_static_string(std::string{stateTopic} + "/set"));
         component[HomeAssistant::Abbreviations::icon].set("mdi:brightness-auto");
@@ -130,7 +138,7 @@ void PhotocellExtension::onHomeAssistant(JsonDocument &discovery, std::string_vi
         component[HomeAssistant::Abbreviations::state_on].set("True");
         component[HomeAssistant::Abbreviations::state_topic].set(stateTopic);
         component[HomeAssistant::Abbreviations::unique_id].set(std::string{unique} + id);
-        component[HomeAssistant::Abbreviations::value_template].set("{{value_json.enabled}}");
+        component[HomeAssistant::Abbreviations::value_template].set("{{value_json.detect}}");
     }
     {
         constexpr std::string_view id{std::define_static_string(std::string{name} + "_lit")};
@@ -150,11 +158,9 @@ void PhotocellExtension::onHomeAssistant(JsonDocument &discovery, std::string_vi
 
 void __time_critical_func(PhotocellExtension::onPio)()
 {
-    pio_interrupt_clear(pio0, 1U);
-    while (!pio_sm_is_rx_fifo_empty(pio0, NUM_PIO_STATE_MACHINES - 1U))
+    while (!pio_sm_is_rx_fifo_empty(pio2, Photocell::sm0))
     {
-        const bool light{pio_sm_get(pio0, NUM_PIO_STATE_MACHINES - 1U) != 0U};
-        if (light)
+        if (pio_sm_get(pio2, Photocell::sm0) != 0U)
         {
             cancelAlarm();
             if (!lit)
@@ -172,54 +178,50 @@ void __time_critical_func(PhotocellExtension::onPio)()
 
 void PhotocellExtension::onReceive(JsonObjectConst payload, std::string_view source)
 {
-    if (payload["enabled"].is<bool>())
+    if (payload["detect"].is<bool>())
     {
-        setEnabled(payload["enabled"].as<bool>());
+        setDetection(payload["detect"].as<bool>());
     }
 }
 
-void PhotocellExtension::setEnabled(bool enable)
+void PhotocellExtension::setDetection(bool detect)
 {
-    if (enable == enabled)
+    if (detect == detecting)
     {
         return;
     }
-    enabled = enable;
+    detecting = detect;
+    pio_sm_set_enabled(pio2, Photocell::sm0, false);
+    pio_sm_clear_fifos(pio2, Photocell::sm0);
     cancelAlarm();
     lit = false;
-    pio_sm_set_enabled(pio0, NUM_PIO_STATE_MACHINES - 1U, false);
-    pio_sm_clear_fifos(pio0, NUM_PIO_STATE_MACHINES - 1U);
-    pio_interrupt_clear(pio0, 1U);
-    if constexpr (Kortlinje::board::type == "RP2350" && Kortlinje::board::revision <= 0xA2U)
+    if (detecting)
     {
-        if (enabled)
+        pio_sm_restart(pio2, Photocell::sm0);
+        if constexpr (Kortlinje::board::type == "RP2350" && Kortlinje::board::revision <= 0xA2U)
         {
-            pio_sm_exec(
-                pio0, NUM_PIO_STATE_MACHINES - 1U, pio_encode_jmp(PIO_INSTRUCTION_COUNT - photocell_e9_program.length));
-            pio_sm_set_enabled(pio0, NUM_PIO_STATE_MACHINES - 1U, true);
+            pio_sm_exec(pio2, Photocell::sm0, pio_encode_mov(pio_src_dest::pio_osr, pio_src_dest::pio_null));
+            pio_sm_exec(pio2, Photocell::sm0, pio_encode_jmp(Photocell::offsetE9 + photocell_e9_wrap_target));
         }
         else
         {
-            pio_sm_set_consecutive_pindirs(pio0, NUM_PIO_STATE_MACHINES - 1U, Kortlinje::pin::light_sense, 1U, false);
+            pio_sm_exec(pio2, Photocell::sm0, pio_encode_set(pio_src_dest::pio_x, 1U));
+            pio_sm_exec(pio2, Photocell::sm0, pio_encode_jmp(Photocell::offset));
         }
+        pio_sm_set_enabled(pio2, Photocell::sm0, true);
     }
-    else
+    else if constexpr (Kortlinje::board::type == "RP2350" && Kortlinje::board::revision <= 0xA2U)
     {
-        if (enabled)
-        {
-            pio_sm_exec(
-                pio0, NUM_PIO_STATE_MACHINES - 1U, pio_encode_jmp(PIO_INSTRUCTION_COUNT - photocell_program.length));
-            pio_sm_set_enabled(pio0, NUM_PIO_STATE_MACHINES - 1U, true);
-        }
+        pio_sm_set_consecutive_pindirs(pio2, Photocell::sm0, Kortlinje::pin::light_sense, 1U, false);
     }
-    ConfigHandler::set(name, "enabled", enabled);
+    ConfigHandler::set(name, "detecting", detecting);
     pending = true;
 }
 
 void PhotocellExtension::transmit()
 {
     JsonDocument doc{};
-    doc["enabled"].set(enabled);
+    doc["detect"].set(detecting);
     doc["lit"].set(lit);
     DeviceService::transmit(doc.as<JsonObjectConst>(), name);
 }

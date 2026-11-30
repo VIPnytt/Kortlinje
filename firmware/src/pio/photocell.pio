@@ -1,45 +1,26 @@
 .program photocell
-    mov    osr, null
 .wrap_target
-poll:
-    set    x, 31
-outer:
-    set    y, 31
-inner:
-    jmp    y--, inner             [31]
-    jmp    x--, outer
-    mov    isr, null
-    in     pins, 1
-    mov    y, isr
-    mov    x, osr
-    jmp    x != y, change
+    wait   1 pin, 0
+    in     x, 32                  [31]
+    wait   0 pin, 0
+    in     null, 32               [31]
 .wrap
-change:
-    mov    osr, y
-    push   noblock
-    irq    nowait 1
-    jmp    poll
 
 .program photocell_e9
-    mov    osr, null
-.wrap_target
-    set    x, 31
-outer:
-    set    y, 31
-inner:
-    jmp    y--, inner             [31]
-    jmp    x--, outer
-    mov    isr, null
-    in     pins, 1
-    mov    y, isr
-    mov    x, osr
-    jmp    x != y, change
-clamp:
-    set    pindirs, 1
-    set    pindirs, 0
-.wrap
+.side_set 1 pindirs
 change:
-    mov    osr, y
-    push   noblock
-    irq    nowait 1
-    jmp    clamp
+    mov    osr, y          side 0
+    in     y, 32           side 0
+.wrap_target
+    set    x, 31           side 0
+outer:
+    set    y, 31           side 0
+inner:
+    jmp    y--, inner      side 0 [15]
+    jmp    x--, outer      side 0
+    jmp    pin, check      side 0
+    set    y, 0            side 0
+check:
+    mov    x, osr          side 1
+    jmp    x != y, change  side 0
+.wrap

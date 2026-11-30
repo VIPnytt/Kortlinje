@@ -8,73 +8,68 @@
 #include "pio/climate.pio.h"
 #include "services/DeviceService.h"
 
-#include <hardware/clocks.h>
+#include <bit>
 #include <hardware/irq.h>
 #include <hardware/pio.h>
 #include <meta>
 #include <string>
 
+namespace Climate
+{
+constexpr uint offset{0U};
+constexpr uint sm0{0U};
+} // namespace Climate
+
 void ClimateExtension::configure()
 {
-    pio_add_program_at_offset(pio1, &climate_sampler_program, 0U);
-    pio_add_program_at_offset(pio1, &climate_pacer_program, climate_sampler_program.length);
-    pio_sm_claim(pio1, 0U);
-    pio_sm_claim(pio1, 1U);
+    pio_add_program_at_offset(pio1, &climate_program, Climate::offset);
+    pio_sm_claim(pio1, Climate::sm0);
 }
 
 void ClimateExtension::begin()
 {
-    pio_sm_config sampler{climate_sampler_program_get_default_config(0U)};
-    pio_sm_config pacer{climate_pacer_program_get_default_config(climate_sampler_program.length)};
-    sm_config_set_set_pins(&sampler, Kortlinje::pin::climate_en, 1U);
-    sm_config_set_in_pins(&sampler, Kortlinje::pin::climate_pdm);
-    sm_config_set_in_shift(&sampler, false, false, 32U);
-    sm_config_set_clkdiv_int_frac8(&sampler, static_cast<uint32_t>(F_CPU) / 14'547UL, 0U);
-    sm_config_set_jmp_pin(&pacer, Kortlinje::pin::climate_en);
-    sm_config_set_clkdiv_int_frac8(&pacer, 0UL, 0U);
+    pio_sm_config config{climate_program_get_default_config(Climate::offset)};
+    sm_config_set_sideset_pins(&config, Kortlinje::pin::climate_en);
+    sm_config_set_in_pins(&config, Kortlinje::pin::climate_pdm);
+    sm_config_set_jmp_pin(&config, Kortlinje::pin::climate_pdm);
+    sm_config_set_in_shift(&config, false, false, 32U);
+    sm_config_set_clkdiv_int_frac8(&config, static_cast<uint32_t>(F_CPU) / 29'510U, 0U);
     pio_gpio_init(pio1, Kortlinje::pin::climate_en);
     pio_gpio_init(pio1, Kortlinje::pin::climate_pdm);
     gpio_pull_down(Kortlinje::pin::climate_pdm);
-    gpio_set_input_enabled(Kortlinje::pin::climate_en, true);
     gpio_set_drive_strength(Kortlinje::pin::climate_en, gpio_drive_strength::GPIO_DRIVE_STRENGTH_2MA);
-    pio_sm_set_consecutive_pindirs(pio1, 0U, Kortlinje::pin::climate_en, 1U, true);
-    pio_sm_set_consecutive_pindirs(pio1, 0U, Kortlinje::pin::climate_pdm, 1U, false);
-    irq_set_exclusive_handler(irq_num_rp2350::PIO1_IRQ_0, &onSampler);
-    irq_set_exclusive_handler(irq_num_rp2350::PIO1_IRQ_1, &onPacer);
-    pio_interrupt_clear(pio1, 2U);
-    pio_interrupt_clear(pio1, 3U);
-    pio_interrupt_clear(pio1, 4U);
-    pio_set_irq0_source_enabled(pio1, pio_interrupt_source::pis_interrupt2, true);
-    pio_set_irq1_source_enabled(pio1, pio_interrupt_source::pis_interrupt3, true);
+    pio_sm_set_consecutive_pindirs(pio1, Climate::sm0, Kortlinje::pin::climate_en, 1U, true);
+    pio_sm_set_consecutive_pindirs(pio1, Climate::sm0, Kortlinje::pin::climate_pdm, 1U, false);
+    pio_sm_init(pio1, Climate::sm0, Climate::offset + climate_offset_start, &config);
+    irq_set_exclusive_handler(irq_num_rp2350::PIO1_IRQ_0, &onIrq);
+    pio_set_irq0_source_enabled(pio1, pio_interrupt_source::pis_sm0_rx_fifo_not_empty, true);
     irq_set_enabled(irq_num_rp2350::PIO1_IRQ_0, true);
-    irq_set_enabled(irq_num_rp2350::PIO1_IRQ_1, true);
-    pio_sm_init(pio1, 0U, climate_sampler_wrap_target, &sampler);
-    pio_sm_init(pio1, 1U, climate_sampler_program.length + climate_pacer_wrap_target, &pacer);
-    pio_enable_sm_mask_in_sync(pio1, (0b1UL << 0U) | (0b1UL << 1U));
-    pio1->irq_force = 0b1UL << 4U;
+    pio_sm_set_enabled(pio1, Climate::sm0, true);
 }
 
 void ClimateExtension::handle()
 {
-    if (pending)
+    if (tick)
     {
-        pending = false;
+        tick = false;
+        const uint32_t _payload{payload};
+        humidity = static_cast<uint8_t>(_payload >> 16U);
+        if constexpr (Kortlinje::device::temperature_unit == "°C")
+        {
+            temperature = static_cast<float>(static_cast<int16_t>(_payload)) * .1F;
+        }
+        else if constexpr (Kortlinje::device::temperature_unit == "°F")
+        {
+            temperature = (static_cast<float>(static_cast<int16_t>(_payload)) * .18F) + 32.0F;
+        }
+        else
+        {
+            temperature = (static_cast<float>(static_cast<int16_t>(_payload)) * .1F) + 273.15F;
+        }
         HumidityMode::set(humidity);
         TemperatureMode::set(temperature);
         transmit();
     }
-}
-
-void __time_critical_func(ClimateExtension::onPacer)()
-{
-    pio_interrupt_clear(pio1, 3U);
-    pio_sm_set_enabled(pio1, 0U, false);
-    pio_sm_clear_fifos(pio1, 0U);
-    pio_sm_restart(pio1, 0U);
-    pio_sm_clkdiv_restart(pio1, 0U);
-    pio_sm_exec(pio1, 0U, pio_encode_set(pio_src_dest::pio_pins, 0U));
-    pio_sm_exec(pio1, 0U, pio_encode_jmp(0U));
-    pio_sm_set_enabled(pio1, 0U, true);
 }
 
 void ClimateExtension::onHomeAssistant(JsonDocument &discovery, std::string_view unique)
@@ -106,32 +101,16 @@ void ClimateExtension::onHomeAssistant(JsonDocument &discovery, std::string_view
     }
 }
 
-void __time_critical_func(ClimateExtension::onSampler)()
+void __time_critical_func(ClimateExtension::onIrq)()
 {
-    pio_interrupt_clear(pio1, 2U);
-    const uint8_t checksum{static_cast<uint8_t>(~pio_sm_get(pio1, 0U))};
-    const uint32_t payload{~pio_sm_get(pio1, 0U)};
-    if (payload >> 24U == 0xA5U)
+    while (!pio_sm_is_rx_fifo_empty(pio1, Climate::sm0))
     {
-        const uint8_t lsb{static_cast<uint8_t>(payload >> 16U)};
-        const uint8_t msb{static_cast<uint8_t>(payload >> 8U)};
-        const uint8_t _humidity{static_cast<uint8_t>(payload)};
-        if (static_cast<uint8_t>(0xA5U + lsb + msb + _humidity) == checksum)
+        const uint32_t _payload{std::byteswap(~pio_sm_get(pio1, Climate::sm0))};
+        if (_payload != payload && static_cast<uint8_t>(0xA5U + _payload + (_payload >> 8U) + (_payload >> 16U)) ==
+                                       static_cast<uint8_t>(_payload >> 24U))
         {
-            humidity = _humidity;
-            if constexpr (Kortlinje::device::temperature_unit == "°C")
-            {
-                temperature = static_cast<float>(static_cast<int16_t>((msb << 8U) | lsb)) * .1F;
-            }
-            else if constexpr (Kortlinje::device::temperature_unit == "°F")
-            {
-                temperature = (static_cast<float>(static_cast<int16_t>((msb << 8U) | lsb)) * .18F) + 32.0F;
-            }
-            else
-            {
-                temperature = (static_cast<float>(static_cast<int16_t>((msb << 8U) | lsb)) * .1F) + 273.15F;
-            }
-            pending = true;
+            payload = _payload;
+            tick = true;
         }
     }
 }

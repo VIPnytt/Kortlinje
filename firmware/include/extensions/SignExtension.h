@@ -11,7 +11,7 @@
 class SignExtension final : public ExtensionModule
 {
 private:
-    bool enabled{false};
+    bool active{false};
     bool pending{false};
     volatile bool tick{false};
 
@@ -19,7 +19,7 @@ private:
 
     volatile alarm_id_t alarmId{0L};
 
-    std::array<bool, Display::grid::pixels> frame{};
+    std::array<uint8_t, Display::grid::bytes> frame{};
 
     std::array<uint64_t, Display::grid::rows> bitmap{};
 

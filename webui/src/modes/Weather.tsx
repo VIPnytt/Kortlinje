@@ -3,7 +3,7 @@ import { type Component, createSignal, For } from "solid-js";
 
 import { Icon } from "../components/Icon";
 import { WebSocketWS } from "../extensions/WebSocket";
-import { SidebarSection } from "../extensions/WebUI";
+import { SidebarSection } from "../extensions/WebUi";
 
 export const name = "Weather";
 

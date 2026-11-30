@@ -7,16 +7,17 @@
 class ClimateExtension final : public ExtensionModule
 {
 private:
-    static inline volatile bool pending{false};
+    static inline volatile bool tick{false};
 
-    static inline volatile uint8_t humidity{0U};
+    uint8_t humidity{0U};
 
-    static inline volatile float temperature{.0F};
+    static inline volatile uint32_t payload{0U};
+
+    float temperature{.0F};
 
     void transmit();
 
-    static void onPacer();
-    static void onSampler();
+    static void onIrq();
 
 public:
     static constexpr std::string_view name{"Climate"};

@@ -1,4 +1,4 @@
-import { mdiMirrorRectangle, mdiPlay, mdiStop } from "@mdi/js";
+import { mdiBroadcast, mdiBroadcastOff, mdiMirrorRectangle } from "@mdi/js";
 import { type Component, createSignal } from "solid-js";
 
 import { Icon } from "../components/Icon";
@@ -10,19 +10,19 @@ import { WebSocketWS } from "./WebSocket";
 
 export const name = "Mirror";
 
-const [getEnabled, setEnabled] = createSignal<boolean>(false);
+const [isStreaming, setStream] = createSignal<boolean>(false);
 
-export const receiver = (json: { active?: boolean }) => {
-  json?.active !== undefined && setEnabled(json.active);
+export const receiver = (json: { stream?: boolean }) => {
+  json?.stream !== undefined && setStream(json.stream);
 };
 
-const handleEnable = () => {
-  const enable = !getEnabled();
-  setEnabled(enable);
+const handleStream = () => {
+  const streaming = !isStreaming();
+  setStream(streaming);
   WebSocketWS.send(
     JSON.stringify({
       [name]: {
-        enabled: enable,
+        stream: streaming,
       },
     }),
   );
@@ -34,24 +34,26 @@ export const Actions: Component = () => (
       <Icon class="mr-2" path={mdiMirrorRectangle} />
       {name}
     </a>
-    <Tooltip text={`${getEnabled() ? "Stop" : "Start"} ${name.toLowerCase()}ing`}>
+    <Tooltip text={`${isStreaming() ? "Stop" : "Start"} ${name.toLowerCase()}ing to other devices`}>
       <button
-        class={`w-full ${getEnabled() ? "action-activated" : "action-deactivated"}`}
-        disabled={!getEnabled() && ModesMode() === StreamName}
-        onClick={handleEnable}
+        class={`w-full ${isStreaming() ? "action-activated" : "action-deactivated"}`}
+        disabled={!isStreaming() && ModesMode() === StreamName}
+        onClick={handleStream}
         type="button"
       >
-        <Icon path={getEnabled() ? mdiStop : mdiPlay} />
+        <Icon path={isStreaming() ? mdiBroadcast : mdiBroadcastOff} />
       </button>
     </Tooltip>
   </div>
 );
 
 export const Link: Component = () => (
-  <a class="link" href={`#/${ExtensionsName.toLowerCase()}/${name.toLowerCase()}`}>
-    <Icon class="mr-2" path={mdiMirrorRectangle} />
-    {name}
-  </a>
+  <Tooltip text={`Display ${name.toLowerCase()}ing`}>
+    <a class="link" href={`#/${ExtensionsName.toLowerCase()}/${name.toLowerCase()}`}>
+      <Icon class="mr-2" path={mdiMirrorRectangle} />
+      {name}
+    </a>
+  </Tooltip>
 );
 
 export const MainThird: Component = () => (
@@ -60,15 +62,17 @@ export const MainThird: Component = () => (
       <h2>{name}</h2>
       <div class="box">
         <div class="space-y-3">
-          <div class="text-sm">Duplicate the display to other devices.</div>
+          <div class="text-sm">
+            Stream to other devices using <span class="italic">Distributed Display Protocol</span>.
+          </div>
           <button
-            class={`mt-3 w-full ${getEnabled() ? "action-activated" : "action-deactivated"}`}
-            disabled={!getEnabled() && ModesMode() === StreamName}
-            onClick={handleEnable}
+            class={`mt-3 w-full ${isStreaming() ? "action-activated" : "action-deactivated"}`}
+            disabled={!isStreaming() && ModesMode() === StreamName}
+            onClick={handleStream}
             type="button"
           >
-            <Icon class="mr-2" path={getEnabled() ? mdiStop : mdiPlay} />
-            {getEnabled() ? `${name.toLowerCase()}ing` : name.toLowerCase()}
+            <Icon class="mr-2" path={isStreaming() ? mdiBroadcast : mdiBroadcastOff} />
+            {isStreaming() ? `${name.toLowerCase()}ing` : name.toLowerCase()}
           </button>
         </div>
       </div>

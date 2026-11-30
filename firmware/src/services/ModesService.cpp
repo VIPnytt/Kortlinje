@@ -20,7 +20,7 @@
 #include "modes/EqualizerMode.h"
 #include "modes/FireworkMode.h"
 #include "modes/GameOfLifeMode.h"
-#include "modes/GlitterMode.h"
+#include "modes/GrainMode.h"
 #include "modes/HumidityMode.h"
 #include "modes/LeafFallMode.h"
 #include "modes/LinesMode.h"
@@ -30,6 +30,7 @@
 #include "modes/ScanMode.h"
 #include "modes/SnakeMode.h"
 #include "modes/StarsMode.h"
+#include "modes/StreamMode.h"
 #include "modes/TemperatureMode.h"
 #include "modes/TickerMode.h"
 #include "modes/WaveformMode.h"
@@ -73,7 +74,7 @@ void ModesService::handle()
         {
             pending = false;
             scheduled = true;
-            PlaylistExtension::setEnabled(false);
+            PlaylistExtension::setPlay(false);
             DisplayService::fillFrame(false);
             const SmallFont font{};
             TextHandler(mode->name, font).draw();
@@ -114,7 +115,7 @@ bool ModesService::getActive() { return active; }
 
 std::span<const std::string_view> ModesService::getCollection()
 {
-    static constexpr std::array collection{
+    static constexpr std::array<std::string_view, 30U> collection{
         AnimationMode::name,
         BlindsMode::name,
         BlinkMode::name,
@@ -129,7 +130,7 @@ std::span<const std::string_view> ModesService::getCollection()
         EqualizerMode::name,
         FireworkMode::name,
         GameOfLifeMode::name,
-        GlitterMode::name,
+        GrainMode::name,
         HumidityMode::name,
         LeafFallMode::name,
         LinesMode::name,
@@ -139,6 +140,7 @@ std::span<const std::string_view> ModesService::getCollection()
         ScanMode::name,
         SnakeMode::name,
         StarsMode::name,
+        StreamMode::name,
         TemperatureMode::name,
         TickerMode::name,
         WaveformMode::name,
@@ -204,9 +206,9 @@ std::unique_ptr<ModeModule> ModesService::getMode(std::string_view modeName)
     {
         return std::make_unique<FireworkMode>();
     }
-    if (modeName == GlitterMode::name)
+    if (modeName == GrainMode::name)
     {
-        return std::make_unique<GlitterMode>();
+        return std::make_unique<GrainMode>();
     }
     if (modeName == GameOfLifeMode::name)
     {
@@ -247,6 +249,10 @@ std::unique_ptr<ModeModule> ModesService::getMode(std::string_view modeName)
     if (modeName == StarsMode::name)
     {
         return std::make_unique<StarsMode>();
+    }
+    if (modeName == StreamMode::name)
+    {
+        return std::make_unique<StreamMode>();
     }
     if (modeName == TemperatureMode::name)
     {

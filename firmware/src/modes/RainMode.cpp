@@ -1,6 +1,7 @@
 #include "modes/RainMode.h"
 
 #include <algorithm>
+#include <api\Common.h>
 
 RainMode::~RainMode() { cancel_repeating_timer(&timer); }
 

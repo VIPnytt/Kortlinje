@@ -5,14 +5,19 @@
 #include "services/DisplayService.h"
 #include "services/ModesService.h"
 
+#include <Arduino.h>
 #include <hardware/adc.h>
 #include <hardware/irq.h>
+#include <pico/platform.h>
 
-void ButtonExtension::configure()
+namespace Button
 {
-    analogReadResolution(static_cast<int>(ADC_RESOLUTION));
-    dma_channel_claim(channel);
-}
+constexpr uint32_t bursts{0b1U << 3U};
+constexpr uint dma15{NUM_DMA_CHANNELS - 1U};
+constexpr float divider{static_cast<float>(0xFFFFU)};
+} // namespace Button
+
+void ButtonExtension::configure() { dma_channel_claim(Button::dma15); }
 
 void ButtonExtension::begin()
 {
@@ -21,16 +26,16 @@ void ButtonExtension::begin()
     adc_gpio_init(Kortlinje::pin::button_top);
     adc_select_input(Kortlinje::pin::button_rear - __FIRSTANALOGGPIO);
     adc_fifo_setup(true, true, 1U, false, false);
-    adc_set_clkdiv(divider);
-    dma_channel_config_t config{dma_channel_get_default_config(channel)};
+    adc_set_clkdiv(Button::divider);
+    dma_channel_config_t config{dma_channel_get_default_config(Button::dma15)};
     channel_config_set_read_increment(&config, false);
     channel_config_set_write_increment(&config, false);
     channel_config_set_dreq(&config, dreq_num_rp2350::DREQ_ADC);
     channel_config_set_transfer_data_size(&config, dma_channel_transfer_size::DMA_SIZE_16);
     irq_set_exclusive_handler(irq_num_rp2350::DMA_IRQ_1, &onInterrupt);
     irq_set_enabled(irq_num_rp2350::DMA_IRQ_1, true);
-    dma_channel_set_irq1_enabled(channel, true);
-    dma_channel_configure(channel, &config, &raw, &adc_hw->fifo, count, true);
+    dma_channel_set_irq1_enabled(Button::dma15, true);
+    dma_channel_configure(Button::dma15, &config, &raw, &adc_hw->fifo, Button::bursts, true);
     adc_run(true);
 }
 
@@ -39,7 +44,7 @@ void ButtonExtension::handle()
     if (rear.ready)
     {
         rear.ready = false;
-        if (rear.state != Button::SET)
+        if (rear.state != ButtonPress::SET)
         {
             process(rear.state);
         }
@@ -51,61 +56,15 @@ void ButtonExtension::handle()
     }
 }
 
-void ButtonExtension::enable()
-{
-    enabled = true;
-    adc_select_input(active->pin - __FIRSTANALOGGPIO);
-    adc_fifo_setup(true, true, 1U, false, false);
-    adc_fifo_drain();
-    adc_set_clkdiv(divider);
-    dma_channel_set_trans_count(channel, count, true);
-    adc_run(true);
-}
-
-bool ButtonExtension::isEnabled() { return enabled; }
-
-void ButtonExtension::process(Button button)
-{
-    switch (button)
-    {
-    case Button::ALARM:
-        alarm();
-        break;
-    case Button::BRIGHTNESS:
-        brightness();
-        break;
-    case Button::SET:
-        config();
-        break;
-    case Button::CYCLE:
-        cycle();
-        break;
-    case Button::DISMISS:
-        dismiss();
-        break;
-    case Button::DOWN:
-        minus();
-        break;
-    case Button::UP:
-        plus();
-        break;
-    case Button::SNOOZE:
-        snooze();
-        break;
-    default:
-        break;
-    }
-}
-
 void __time_critical_func(ButtonExtension::onInterrupt)()
 {
-    dma_channel_acknowledge_irq1(channel);
+    dma_channel_acknowledge_irq1(Button::dma15);
     Ladder &ladder{*active};
-    const Button _state{ladder.state};
+    const ButtonPress _state{ladder.state};
     const uint16_t _raw{raw};
     if (_raw >= ladder.idle - ladder.margin && _raw <= ladder.idle)
     {
-        ladder.state = Button::NONE;
+        ladder.state = ButtonPress::NONE;
         if (ladder.state == _state)
         {
             ladder.pressed = false;
@@ -149,7 +108,7 @@ void __time_critical_func(ButtonExtension::onInterrupt)()
     }
     else
     {
-        ladder.state = Button::UNKNOWN;
+        ladder.state = ButtonPress::UNKNOWN;
         if (_raw > ladder.idle)
         {
             ladder.idle = _raw;
@@ -160,72 +119,91 @@ void __time_critical_func(ButtonExtension::onInterrupt)()
         }
     }
     active = (active == &rear) ? &top : &rear;
-    if (!rear.pressed && !top.pressed && rear.state == Button::NONE && top.state == Button::NONE &&
-        ++bursts == 0b1U << 13U)
+    adc_select_input(active->pin - __FIRSTANALOGGPIO);
+    dma_channel_set_trans_count(Button::dma15, Button::bursts, true);
+}
+
+void ButtonExtension::releaseAdc()
+{
+    adc_select_input(active->pin - __FIRSTANALOGGPIO);
+    adc_fifo_setup(true, true, 1U, false, false);
+    adc_fifo_drain();
+    adc_set_clkdiv(Button::divider);
+    dma_channel_acknowledge_irq1(Button::dma15);
+    irq_clear(irq_num_rp2350::DMA_IRQ_1);
+    irq_set_enabled(irq_num_rp2350::DMA_IRQ_1, true);
+    dma_channel_set_trans_count(Button::dma15, Button::bursts, true);
+    adc_run(true);
+}
+
+bool ButtonExtension::tryAcquireAdc()
+{
+    irq_set_enabled(irq_num_rp2350::DMA_IRQ_1, false);
+    if (rear.pressed || top.pressed || rear.state != ButtonPress::NONE || top.state != ButtonPress::NONE)
     {
-        adc_run(false);
-        enabled = false;
+        irq_set_enabled(irq_num_rp2350::DMA_IRQ_1, true);
+        return false;
     }
-    else
+    adc_run(false);
+    while ((adc_hw->cs & ADC_CS_READY_BITS) == 0U)
     {
-        adc_select_input(active->pin - __FIRSTANALOGGPIO);
-        dma_channel_set_trans_count(channel, count, true);
+        tight_loop_contents();
+    }
+    dma_channel_abort(Button::dma15);
+    dma_channel_acknowledge_irq1(Button::dma15);
+    irq_clear(irq_num_rp2350::DMA_IRQ_1);
+    adc_fifo_drain();
+    return true;
+}
+
+void ButtonExtension::process(ButtonPress button)
+{
+    switch (button)
+    {
+    case ButtonPress::ALARM:
+        alarm();
+        break;
+    case ButtonPress::BRIGHTNESS:
+        brightness();
+        break;
+    case ButtonPress::SET:
+        config();
+        break;
+    case ButtonPress::CYCLE:
+        cycle();
+        break;
+    case ButtonPress::DISMISS:
+        dismiss();
+        break;
+    case ButtonPress::DOWN:
+        minus();
+        break;
+    case ButtonPress::UP:
+        plus();
+        break;
+    case ButtonPress::SNOOZE:
+        snooze();
+        break;
+    default:
+        break;
     }
 }
 
 void ButtonExtension::alarm()
 {
-    const bool alarm1{AlarmExtension::getAlarm1()};
-    const bool alarm2{AlarmExtension::getAlarm2()};
-    if (alarm1 && alarm2)
-    {
-        AlarmExtension::setAlarm1(false);
-        AlarmExtension::setAlarm2(false);
-    }
-    else if (alarm1)
-    {
-        AlarmExtension::setAlarm1(false);
-        AlarmExtension::setAlarm2(true);
-    }
-    else if (alarm2)
-    {
-        AlarmExtension::setAlarm1(true);
-    }
-    else
-    {
-        AlarmExtension::setAlarm1(true);
-    }
+    const bool alarm1{AlarmExtension::isArmed1()};
+    const bool alarm2{AlarmExtension::isArmed2()};
+    AlarmExtension::setArming1(!alarm1);
+    AlarmExtension::setArming2(alarm1 != alarm2);
 }
 
 void ButtonExtension::brightness() { DisplayService::setPower(!DisplayService::getPower()); }
 
-void ButtonExtension::config()
-{
-    const bool _am{DisplayService::getPixel(DisplayService::Symbol::AM)};
-    const bool _pm{DisplayService::getPixel(DisplayService::Symbol::PM)};
-    if (_am && _pm)
-    {
-        DisplayService::setPixel(DisplayService::Symbol::AM, false);
-        DisplayService::setPixel(DisplayService::Symbol::PM, false);
-    }
-    else if (_am)
-    {
-        DisplayService::setPixel(DisplayService::Symbol::AM, false);
-        DisplayService::setPixel(DisplayService::Symbol::PM, true);
-    }
-    else if (_pm)
-    {
-        DisplayService::setPixel(DisplayService::Symbol::AM, true);
-    }
-    else
-    {
-        DisplayService::setPixel(DisplayService::Symbol::AM, true);
-    }
-}
+void ButtonExtension::config() {}
 
 void ButtonExtension::cycle()
 {
-    DisplayService::getPower() ? PlaylistExtension::setEnabled(!PlaylistExtension::getEnabled())
+    DisplayService::getPower() ? PlaylistExtension::setPlay(!PlaylistExtension::isPlaying())
                                : DisplayService::setPower(true);
 }
 

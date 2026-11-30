@@ -24,9 +24,9 @@ import { Tooltip } from "../components/Tooltip";
 import { WebSocketWS } from "../extensions/WebSocket";
 import {
   SidebarSection,
-  MainComponent as WebUIMainComponent,
-  WebUISidebar,
-} from "../extensions/WebUI";
+  MainComponent as WebUiMainComponent,
+  WebUiSidebar,
+} from "../extensions/WebUi";
 import { DisplayColumns, DisplayRows } from "../services/Display";
 
 export const name = "Animation";
@@ -353,7 +353,7 @@ export const Main: Component = () => {
   return (
     <Show
       fallback={
-        <WebUIMainComponent
+        <WebUiMainComponent
           icon={mdiAnimationPlay}
           title={name}
           text="Add a few frames to get started"
@@ -376,7 +376,7 @@ export const Main: Component = () => {
             <For each={getFramesDraft()}>
               {([getFrame, setFrame], index) => (
                 <div
-                  class={`snap-center max-h-[calc(100vh-(--spacing(32)))] shrink-0 ${WebUISidebar() ? "max-w-[calc((100vw-(--spacing(80)))*0.8)]" : "max-w-[80vw]"}`}
+                  class={`snap-center max-h-[calc(100vh-(--spacing(32)))] shrink-0 ${WebUiSidebar() ? "max-w-[calc((100vw-(--spacing(80)))*0.8)]" : "max-w-[80vw]"}`}
                 >
                   <header class="flex justify-between items-center mb-4">
                     <div class="flex gap-3">
@@ -427,6 +427,7 @@ export const Main: Component = () => {
                     </div>
                   </header>
                   <Canvas
+                    interactive={true}
                     onFrame={(data) => {
                       setSaved(false);
                       setFrame([...data]);

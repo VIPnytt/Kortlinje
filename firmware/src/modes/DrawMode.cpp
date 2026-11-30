@@ -7,29 +7,14 @@
 
 DrawMode::~DrawMode() { save(true); }
 
-void DrawMode::begin()
-{
-    load(true);
-    if (!render)
-    {
-        for (const uint8_t byte : frame)
-        {
-            if (byte != 0U)
-            {
-                pending = true;
-                render = true;
-                break;
-            }
-        }
-    }
-}
+void DrawMode::begin() { load(true); }
 
 void DrawMode::handle()
 {
-    if (render)
+    if (tick)
     {
         DisplayService::setFrame(frame);
-        render = false;
+        tick = false;
     }
     else if (pending)
     {
@@ -43,7 +28,7 @@ void DrawMode::load(bool cache)
     if ((cache && ConfigHandler::get(name, "cache", frame)) || ConfigHandler::get(name, "saved", frame))
     {
         pending = true;
-        render = true;
+        tick = true;
     }
 }
 
@@ -76,11 +61,11 @@ void DrawMode::onReceive(JsonObjectConst payload, std::string_view source)
         if (action == "clear")
         {
             frame.fill(0U);
-            render = true;
+            tick = true;
         }
         else if (action == "load")
         {
-            load();
+            load(false);
         }
         else if (action == "pull")
         {
@@ -88,7 +73,7 @@ void DrawMode::onReceive(JsonObjectConst payload, std::string_view source)
         }
         else if (action == "save")
         {
-            save();
+            save(false);
         }
     }
     if (payload["frame"].is<JsonArrayConst>() && payload["frame"].size() == frame.size())
@@ -105,7 +90,7 @@ void DrawMode::onReceive(JsonObjectConst payload, std::string_view source)
         {
             frame.back() &= static_cast<uint8_t>((1U << (Display::grid::pixels % 8U)) - 1U);
         }
-        render = true;
+        tick = true;
     }
     if (payload["pixels"].is<JsonArrayConst>())
     {
@@ -129,6 +114,6 @@ void DrawMode::onReceive(JsonObjectConst payload, std::string_view source)
                 }
             }
         }
-        render = true;
+        tick = true;
     }
 }
