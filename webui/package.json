@@ -23,7 +23,7 @@
     "@solid-primitives/websocket": "2.0.0",
     "@solidjs/web": "2.0.3",
     "js-cookie": "3.0.8",
-    "solid-js": "2.0.3",
+    "solid-js": "2.0.4",
     "temporal-polyfill-lite": "^1.0.2"
   },
   "devDependencies": {
