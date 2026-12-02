@@ -12,9 +12,6 @@ import cryptography.x509
 
 if typing.TYPE_CHECKING:
     from ..kortlinje import Kortlinje
-    from .types import COMMAND_LINE_TARGETS
-else:
-    from SCons.Script import COMMAND_LINE_TARGETS
 
 
 class Certificate:
@@ -41,7 +38,7 @@ class Certificate:
         component when the sole target is ``compiledb``. SSL context creation
         errors trigger certifi fallback; other OS errors, including certifi read
         errors, propagate."""
-        if COMMAND_LINE_TARGETS == ["compiledb"]:
+        if self.project.targets == ["compiledb"]:
             if not self.path.is_file():
                 self.finalize()
             self.project.certificate = None

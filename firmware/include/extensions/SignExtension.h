@@ -17,7 +17,7 @@ private:
 
     uint8_t duration{0b1U << 5U};
 
-    volatile alarm_id_t alarmId{0L};
+    volatile alarm_id_t alarmId{0};
 
     std::array<uint8_t, Display::grid::bytes> frame{};
 

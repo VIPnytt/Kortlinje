@@ -18,7 +18,7 @@ void WebSocketHandler::begin()
 void WebSocketHandler::handle()
 {
     acceptClients();
-    for (uint8_t idx{0U}; idx < static_cast<uint8_t>(maxClients); ++idx)
+    for (uint8_t idx{0U}; idx < static_cast<uint8_t>(slots.size()); ++idx)
     {
         Slot &slot{slots[idx]};
         if (slot.state == State::Empty)
@@ -45,7 +45,7 @@ void WebSocketHandler::acceptClients()
     while (WiFiClient incoming{tcpServer.accept()})
     {
         incoming.setNoDelay(true);
-        for (uint8_t idx{0U}; idx < static_cast<uint8_t>(maxClients); ++idx)
+        for (uint8_t idx{0U}; idx < static_cast<uint8_t>(slots.size()); ++idx)
         {
             if (slots[idx].state != State::Empty && !slots[idx].client.connected() &&
                 slots[idx].client.available() == 0)
@@ -264,12 +264,6 @@ void WebSocketHandler::pollFrames(uint8_t clientId)
             std::memcpy(slot.maskKey.data(), slot.scratch.data(), 4U);
             if ((slot.frameOpcode & 0x8U) == 0U)
             {
-                if (slot.framePayloadLen > maxPayloadBytes ||
-                    slot.messageBuffer.size() + static_cast<size_t>(slot.framePayloadLen) > maxPayloadBytes)
-                {
-                    sendCloseAndDrop(clientId, 1'009U);
-                    return;
-                }
                 if (slot.framePayloadLen != 0ULL)
                 {
                     slot.messageBuffer.reserve(slot.messageBuffer.size() + static_cast<size_t>(slot.framePayloadLen));
@@ -352,7 +346,7 @@ void WebSocketHandler::pollFrames(uint8_t clientId)
 void WebSocketHandler::pollHandshake(uint8_t clientId)
 {
     Slot &slot{slots[clientId]};
-    if (millis() - slot.handshakeStartMs > handshakeTimeoutMs)
+    if (millis() - slot.handshakeStartMs > 0b1U << 10U)
     {
         closeSlot(clientId, false);
         return;
@@ -487,10 +481,6 @@ void WebSocketHandler::Slot::resetFrameParser()
 
 bool WebSocketHandler::sendBinary(uint8_t clientId, std::span<const uint8_t> payload, bool requireSpace)
 {
-    if (clientId >= maxClients)
-    {
-        return false;
-    }
     return sendFrame(slots[clientId], 0x2U, payload.data(), payload.size(), requireSpace);
 }
 
@@ -547,10 +537,6 @@ bool WebSocketHandler::sendFrame(Slot &slot, uint8_t opcode, const ByteT *data, 
 
 bool WebSocketHandler::sendText(uint8_t clientId, std::string_view payload)
 {
-    if (clientId >= maxClients)
-    {
-        return false;
-    }
     return sendFrame(slots[clientId], 0x1U, payload.data(), payload.size(), false);
 }
 

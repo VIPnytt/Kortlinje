@@ -34,9 +34,9 @@ void SignExtension::handle()
         DisplayService::fillFrame(false);
         BitmapHandler(std::span<const uint64_t>{bitmap}).draw();
         const alarm_id_t _alarmId{alarmId};
-        if (_alarmId > 0L)
+        if (_alarmId > 0)
         {
-            alarmId = 0L;
+            alarmId = 0;
             cancel_alarm(_alarmId);
         }
         alarmId = add_alarm_in_us(static_cast<uint64_t>(duration) * 1'000'000ULL, &SignExtension::onAlarm, this, true);
@@ -57,7 +57,7 @@ int64_t SignExtension::onAlarm(alarm_id_t id, void *user_data)
 {
     static_cast<void>(id);
     auto *self{static_cast<SignExtension *>(user_data)};
-    self->alarmId = 0L;
+    self->alarmId = 0;
     self->tick = true;
     return 0LL;
 }

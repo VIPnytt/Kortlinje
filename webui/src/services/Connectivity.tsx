@@ -23,7 +23,7 @@ interface WiFi {
   ssid: string;
 }
 
-const [getCredentialKey, setCredentialKey] = createSignal<string>("");
+const [getCredentialPsk, setCredentialPsk] = createSignal<string>("");
 const [getCredentialSsid, setCredentialSsid] = createSignal<string>("");
 const [getScan, setScan] = createSignal<WiFi[]>([]);
 const [getSaved, setSaved] = createSignal<string[]>([]);
@@ -53,9 +53,9 @@ export const MainThird: Component = () => {
   const handleConnect = () => {
     WebSocketWS.send(
       JSON.stringify({
-        [name]: getCredentialKey().length
+        [name]: getCredentialPsk().length
           ? {
-              key: getCredentialKey(),
+              key: getCredentialPsk(),
               ssid: getCredentialSsid(),
             }
           : {
@@ -99,16 +99,16 @@ export const MainThird: Component = () => {
                 class="w-full"
                 autocomplete="current-password"
                 id="key"
-                onInput={(e) => setCredentialKey(e.currentTarget.value)}
+                onInput={(e) => setCredentialPsk(e.currentTarget.value)}
                 placeholder={!getCredentialSsid() && getSsid() ? "********" : "Password"}
                 type="password"
               />
             </div>
             <button
-              class={`action-deactivated mt-3 w-full ${getCredentialKey().length >= 8 ? "action-positive" : ""}`}
+              class={`action-deactivated mt-3 w-full ${getCredentialPsk().length >= 8 ? "action-positive" : ""}`}
               disabled={
                 !getCredentialSsid().length ||
-                (getCredentialKey().length > 0 && getCredentialKey().length < 8)
+                (getCredentialPsk().length > 0 && getCredentialPsk().length < 8)
               }
               id="connect"
               onClick={handleConnect}

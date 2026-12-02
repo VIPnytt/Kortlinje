@@ -93,9 +93,9 @@ void PhotocellExtension::handle()
 void PhotocellExtension::cancelAlarm()
 {
     const alarm_id_t _alarmId{alarmId};
-    if (_alarmId > 0L)
+    if (_alarmId > 0)
     {
-        alarmId = 0L;
+        alarmId = 0;
         cancel_alarm(_alarmId);
     }
 }
@@ -108,7 +108,7 @@ int64_t __time_critical_func(PhotocellExtension::onAlarm)(alarm_id_t id, void *u
 {
     static_cast<void>(id);
     static_cast<void>(user_data);
-    alarmId = 0L;
+    alarmId = 0;
     lit = false;
     pending = true;
     return 0LL;

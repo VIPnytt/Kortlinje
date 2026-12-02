@@ -20,7 +20,7 @@
   - 8-step display brightness control
   - Dual-rail power management (USB-C primary with AAA backup)
 - **Web UI**: Responsive browser-based interface with a live display preview, interactive controls, and device settings.
-- **Local API**: Full two-way state control and telemetry via HTTP REST, MQTT, and WebSocket.
+- **Smart-home integrations**: Native support for Home Assistant, Alexa, and other hubs via MQTT, HTTP REST and BTHome.
 
 ## ⚙️ Hardware & Modding
 
@@ -48,6 +48,7 @@ Once flashed, Kortlinje integrates directly into your local network and smart-ho
 
 - **Home Assistant**: Native MQTT discovery for automatic setup of device controls and sensor telemetry.
 - **Alexa**: App and voice control for display power and brightness.
+- **BTHome**: Bluetooth advertising of temperature and humidity for mobile apps and smart-home hubs.
 - **Unified API**: Bidirectional control and telemetry over HTTP REST, MQTT, and WebSocket for custom scripts and home automation hubs.
 - **Wi-Fi Fallback**: Hold the rear cogwheel button while powering on to start a hotspot and configure Wi-Fi credentials via the Web UI.
 

@@ -19,24 +19,23 @@ from .modes.weather import Weather
 
 if typing.TYPE_CHECKING:
     from .components.types import Environment
-else:
-    from SCons.Script import Environment
 
 
 class Kortlinje:
     board: Board
     certificate: Certificate | None = None
     dependency: Dependency
-    env: Environment
+    env: "Environment"
     firmware: Firmware
     mqtt: Mqtt
     ota: Ota
+    targets: list[str]
     time: Time
     toml: dict[str, typing.Any]
     weather: Weather
     webui: WebUi | None = None
 
-    def __init__(self, env: Environment) -> None:
+    def __init__(self, env: "Environment", targets: list[str]) -> None:
         """
         Initialize the project orchestrator with the provided build environment.
 
@@ -53,6 +52,7 @@ class Kortlinje:
         self.firmware = Firmware(self)
         self.mqtt = Mqtt(self)
         self.ota = Ota(self)
+        self.targets = list(targets)
         self.time = Time(self)
         self.weather = Weather(self)
         self.webui = WebUi(self)

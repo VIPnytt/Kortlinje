@@ -24,7 +24,7 @@ private:
     float stepY{.0F};
     float yDec{static_cast<float>(Display::grid::rows / 2U)};
 
-    alarm_id_t alarmId{0L};
+    alarm_id_t alarmId{0};
 
     [[nodiscard]] static int64_t onAlarm(alarm_id_t id, void *user_data);
 

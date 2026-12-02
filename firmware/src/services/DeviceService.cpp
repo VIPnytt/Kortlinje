@@ -139,6 +139,7 @@ void DeviceService::onHomeAssistant(JsonDocument &discovery, std::string_view un
         component[HomeAssistant::Abbreviations::platform].set("sensor");
         component[HomeAssistant::Abbreviations::state_class].set("measurement");
         component[HomeAssistant::Abbreviations::state_topic].set(stateTopic);
+        component[HomeAssistant::Abbreviations::suggested_display_precision].set(1U);
         component[HomeAssistant::Abbreviations::unique_id].set(std::string{unique} + id);
         component[HomeAssistant::Abbreviations::unit_of_measurement].set(Kortlinje::device::temperature_unit);
         component[HomeAssistant::Abbreviations::value_template].set("{{value_json.temperature}}");
@@ -171,6 +172,7 @@ void DeviceService::onHomeAssistant(JsonDocument &discovery, std::string_view un
         component[HomeAssistant::Abbreviations::platform].set("sensor");
         component[HomeAssistant::Abbreviations::state_class].set("measurement");
         component[HomeAssistant::Abbreviations::state_topic].set(stateTopic);
+        component[HomeAssistant::Abbreviations::suggested_display_precision].set(2U);
         component[HomeAssistant::Abbreviations::unique_id].set(std::string{unique} + id);
         component[HomeAssistant::Abbreviations::unit_of_measurement].set("V");
         component[HomeAssistant::Abbreviations::value_template].set("{{value_json.voltage}}");

@@ -2,7 +2,7 @@
 
 #include "modules/ExtensionModule.h"
 
-#include <string>
+#include <string_view>
 
 class ClimateExtension final : public ExtensionModule
 {

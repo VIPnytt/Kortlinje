@@ -8,9 +8,7 @@ import tomllib
 import typing
 
 if typing.TYPE_CHECKING:
-    from .src.components.types import COMMAND_LINE_TARGETS, Environment, Import
-else:
-    from SCons.Script import COMMAND_LINE_TARGETS, Environment, Import
+    from .src.components.types import Environment
 
 
 def main() -> None:
@@ -21,16 +19,17 @@ def main() -> None:
     clean targets, and otherwise executes the Kortlinje workflow. It returns
     without action for the ``erase``, ``menuconfig``, and ``size`` targets.
     """
+    targets = typing.cast("list[str]", globals()["COMMAND_LINE_TARGETS"])
     if not {
         "erase",
         "size",
-    }.isdisjoint(COMMAND_LINE_TARGETS):
+    }.isdisjoint(targets):
         return
     requires = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))["project"]["requires-python"]
     if sys.version_info < tuple(map(int, requires.removeprefix(">=").split("."))):
         sys.exit(f"Python {sys.version.split()[0]} is incompatible (requires {requires}).")
-    Import("env")
-    env: Environment = typing.cast(Environment, globals()["env"])
+    globals()["Import"]("env")
+    env = typing.cast("Environment", globals()["env"])
     if importlib.util.find_spec("uv") is None:
         if importlib.util.find_spec("pip") is None:
             subprocess.run([sys.executable, "-m", "ensurepip"], check=True)
@@ -59,7 +58,7 @@ def main() -> None:
     if env.IsCleanTarget():
         Kortlinje.clean()
         return
-    Kortlinje(env).run()
+    Kortlinje(env, targets).run()
 
 
 if __name__ == "SCons.Script":

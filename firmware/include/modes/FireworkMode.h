@@ -18,7 +18,7 @@ private:
     uint8_t rocketY{Display::grid::rows};
     uint8_t stage{0U};
 
-    alarm_id_t alarmId{0L};
+    alarm_id_t alarmId{0};
 
     void pad();
     void launching();

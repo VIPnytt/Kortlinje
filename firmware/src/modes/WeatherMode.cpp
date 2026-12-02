@@ -89,9 +89,9 @@ void WeatherMode::handle()
 void WeatherMode::cancelAlarm()
 {
     const alarm_id_t _alarmId{alarmId};
-    if (_alarmId > 0L)
+    if (_alarmId > 0)
     {
-        alarmId = 0L;
+        alarmId = 0;
         cancel_alarm(_alarmId);
     }
     tick = false;
@@ -194,7 +194,7 @@ int64_t __time_critical_func(WeatherMode::onAlarm)(alarm_id_t id, void *user_dat
 {
     static_cast<void>(id);
     auto *self{static_cast<WeatherMode *>(user_data)};
-    self->alarmId = 0L;
+    self->alarmId = 0;
     self->tick = true;
     return 0LL;
 }

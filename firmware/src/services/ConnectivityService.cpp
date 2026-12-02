@@ -7,10 +7,10 @@
 #include "handlers/ConfigHandler.h"
 #include "services/DeviceService.h"
 
+#include <BluetoothLock.h>
 #include <SimpleMDNS.h>
 #include <WiFi.h>
-#include <array>
-#include <cstring>
+#include <btstack.h>
 #include <hardware/gpio.h>
 #include <hardware/watchdog.h>
 #include <meta>
@@ -19,7 +19,7 @@
 #include <utility>
 
 /**
- * @brief Configures Wi-Fi, checks the boot button for hotspot mode, and starts NTP synchronization.
+ * @brief Configures Wi-Fi, checks the boot button for hotspot mode, starts NTP synchronization, and powers on BLE.
  *
  * Initializes Soft-AP mode only if button_rear reads LOW during boot; otherwise starts station mode.
  */
@@ -35,18 +35,51 @@ void ConnectivityService::begin()
     const bool button{!gpio_get(Kortlinje::pin::button_rear)};
     gpio_deinit(Kortlinje::pin::button_rear);
     button ? initHotspot() : initStation();
+    BluetoothLock lock{};
+    bd_addr_t nullAddr{};
+    gap_advertisements_set_params(0b1U << 8U, 0b1U << 9U, 3U, 0U, nullAddr, 7U, 0U);
+    hci_power_control(HCI_POWER_MODE::HCI_POWER_ON);
 }
 
 void ConnectivityService::handle()
 {
-    if (pendingConnect)
+    if (tick)
+    {
+        tick = false;
+        {
+            BluetoothLock lock{};
+            gap_advertisements_enable(0);
+        }
+        if (!dnsRunning && !scanning)
+        {
+            if (WiFi.connected() && WiFi.localIP().isSet())
+            {
+                if (!routable)
+                {
+                    onRoutable();
+                }
+                transmit();
+            }
+            else if (routable)
+            {
+                onDisconnected();
+            }
+            else
+            {
+                watchdog_update();
+                multi.run();
+                watchdog_update();
+            }
+        }
+    }
+    else if (pendingConnect)
     {
         pendingConnect = false;
+        const std::string psk{std::move(pendingPsk)};
         const std::string ssid{std::move(pendingSsid)};
-        const std::string key{std::move(pendingKey)};
+        pendingPsk.clear();
         pendingSsid.clear();
-        pendingKey.clear();
-        connect(ssid, key);
+        connect(ssid, psk);
     }
     else if (pendingScan)
     {
@@ -74,38 +107,42 @@ void ConnectivityService::handle()
     {
         dns.processNextRequest();
     }
-    else
+    else if (pendingAdvertise)
     {
-        if (WiFi.connected() && WiFi.localIP().isSet())
+        pendingAdvertise = false;
         {
-            if (!routable)
-            {
-                onRoutable();
-                transmit();
-            }
+            BluetoothLock lock{};
+            gap_advertisements_set_data(static_cast<uint8_t>(btHome.size()), btHome.data());
+            gap_advertisements_enable(1);
         }
-        else if (routable)
+        add_alarm_in_us(0b1ULL << 20U, &onAlarm, this, true);
+    }
+    else if (WiFi.connected() && WiFi.localIP().isSet())
+    {
+        if (!routable)
         {
-            onDisconnected();
-        }
-        else if (tick)
-        {
-            tick = false;
-            alarmId = 0L;
-            if (routable)
-            {
-                transmit();
-                schedule(0b1ULL << 28U);
-            }
-            else
-            {
-                watchdog_update();
-                multi.run();
-                watchdog_update();
-                schedule(0b1ULL << 29U);
-            }
+            onRoutable();
+            transmit();
         }
     }
+    else if (routable)
+    {
+        onDisconnected();
+    }
+}
+
+/**
+ * @brief Queues a BTHome v2 BLE advertisement with updated climate readings.
+ *
+ * @param humidity Relative humidity percentage.
+ * @param temperature Temperature in tenths of a degree Celsius (0.1 °C).
+ */
+void ConnectivityService::advertise(uint8_t humidity, int16_t temperatureC)
+{
+    btHome[BtHomeHandler::idxHumidity] = humidity;
+    btHome[BtHomeHandler::idxTempLsb] = static_cast<uint8_t>(temperatureC);
+    btHome[BtHomeHandler::idxTempMsb] = static_cast<uint8_t>(static_cast<uint16_t>(temperatureC) >> 8U);
+    pendingAdvertise = true;
 }
 
 /**
@@ -156,11 +193,9 @@ void ConnectivityService::connect(std::string_view ssid, std::string_view key)
 void ConnectivityService::initHotspot()
 {
     WiFi.mode(WiFiMode_t::WIFI_AP);
-    const IPAddress apIp{192U, 168U, 4U, 1U};
-    WiFi.softAPConfig(apIp, apIp, IPAddress{255U, 255U, 255U, 0U});
     WiFi.softAP(Kortlinje::device::name.data());
     dns.setErrorReplyCode(DNSReplyCode::NoError);
-    dnsRunning = dns.start(53U, "*", apIp);
+    dnsRunning = dns.start(53U, "*", WiFi.softAPIP());
     transmit();
 }
 
@@ -195,15 +230,11 @@ void ConnectivityService::initStation()
         onRoutable();
         transmit();
     }
-    else
-    {
-        schedule(0b1ULL << 25U);
-    }
 }
 
-int64_t __time_critical_func(ConnectivityService::onAlarm)(alarm_id_t id, void *user_data)
+int64_t __time_critical_func(ConnectivityService::onAlarm)(alarm_id_t alarmId, void *user_data)
 {
-    static_cast<void>(id);
+    static_cast<void>(alarmId);
     static_cast<ConnectivityService *>(user_data)->tick = true;
     return 0LL;
 }
@@ -219,7 +250,6 @@ void ConnectivityService::onDisconnected()
         MDNS.end();
         mdns = false;
     }
-    schedule(0b1ULL << 26U);
 }
 
 /**
@@ -252,15 +282,16 @@ void ConnectivityService::onHomeAssistant(JsonDocument &discovery, std::string_v
  */
 void ConnectivityService::onReceive(JsonObjectConst payload, std::string_view source)
 {
-    if (payload["ssid"].is<std::string_view>())
-    {
-        pendingSsid = payload["ssid"].as<std::string_view>();
-        pendingKey = payload["key"].is<std::string_view>() ? payload["key"].as<std::string_view>() : std::string_view{};
-        pendingConnect = !pendingSsid.empty();
-    }
+    static_cast<void>(source);
     if (payload["action"].is<std::string_view>() && payload["action"].as<std::string_view>() == "scan")
     {
         pendingScan = true;
+    }
+    if (payload["ssid"].is<std::string_view>())
+    {
+        pendingPsk = payload["key"].is<std::string_view>() ? payload["key"].as<std::string_view>() : std::string_view{};
+        pendingSsid = payload["ssid"].as<std::string_view>();
+        pendingConnect = !pendingSsid.empty();
     }
 }
 
@@ -285,7 +316,6 @@ void ConnectivityService::onRoutable()
             AlexaExtension::onMdns();
         }
     }
-    schedule(0b1ULL << 27U);
 }
 
 /**
@@ -305,18 +335,6 @@ void ConnectivityService::onScan(int8_t count)
         }
         DeviceService::transmit(doc.as<JsonObjectConst>(), name, false);
     }
-}
-
-void ConnectivityService::schedule(uint64_t delay)
-{
-    const alarm_id_t _alarmId{alarmId};
-    if (_alarmId > 0L)
-    {
-        alarmId = 0L;
-        cancel_alarm(_alarmId);
-    }
-    tick = false;
-    alarmId = add_alarm_in_us(delay, &onAlarm, this, true);
 }
 
 /**

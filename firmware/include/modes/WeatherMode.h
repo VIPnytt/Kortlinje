@@ -139,7 +139,7 @@ private:
 
     volatile bool tick{false};
 
-    alarm_id_t alarmId{0L};
+    alarm_id_t alarmId{0};
 
     static const std::array<Provider, 3U> providers;
 

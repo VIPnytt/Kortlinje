@@ -11,9 +11,6 @@ from ..config.version import VERSION
 
 if typing.TYPE_CHECKING:
     from ..kortlinje import Kortlinje
-    from .types import COMMAND_LINE_TARGETS
-else:
-    from SCons.Script import COMMAND_LINE_TARGETS
 
 
 class Dependency:
@@ -29,7 +26,7 @@ class Dependency:
 
         The update check is skipped for the ``compiledb`` command-line target.
         """
-        if COMMAND_LINE_TARGETS == ["compiledb"]:
+        if self.project.targets == ["compiledb"]:
             return
         try:
             with contextlib.closing(http.client.HTTPSConnection("github.com", timeout=5)) as conn:

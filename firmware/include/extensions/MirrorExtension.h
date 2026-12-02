@@ -17,7 +17,7 @@ private:
 
     static inline uint64_t interval{0b1ULL << 16U};
 
-    alarm_id_t alarmId{0L};
+    alarm_id_t alarmId{0};
 
     AsyncUDP udp{};
 

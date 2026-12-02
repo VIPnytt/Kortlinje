@@ -79,4 +79,6 @@ private:
                                                      size_t *writtenBytes, uint32_t timeoutMs);
 
     [[nodiscard]] static lwmqtt_string_t makeString(std::string_view text) noexcept;
+
+    [[nodiscard]] static std::string formatMac(const std::array<uint8_t, 6U> &mac);
 };

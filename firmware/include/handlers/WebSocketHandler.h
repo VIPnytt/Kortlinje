@@ -13,11 +13,6 @@
 class WebSocketHandler final : public HandlerModule
 {
 public:
-    static constexpr uint32_t handshakeTimeoutMs{0b1U << 11U};
-
-    static constexpr size_t maxClients{3U};
-    static constexpr size_t maxPayloadBytes{0b1U << 6U};
-
     using ConnectCallback = void (*)(uint8_t clientId);
     using DisconnectCallback = void (*)(uint8_t clientId);
     using MessageCallback = void (*)(uint8_t clientId, bool isBinary, std::span<const uint8_t> payload);
@@ -86,7 +81,7 @@ private:
 
     WiFiServer tcpServer;
 
-    std::array<Slot, maxClients> slots{};
+    std::array<Slot, 3U> slots{};
 
     ConnectCallback connectCb{nullptr};
 

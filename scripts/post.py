@@ -3,14 +3,12 @@ import typing
 from src.components.board import Board
 
 if typing.TYPE_CHECKING:
-    from .src.components.types import Environment, Import
-else:
-    from SCons.Script import Environment, Import
+    from .src.components.types import Environment
 
 
 def main() -> None:
-    Import("env")
-    env: Environment = typing.cast(Environment, globals()["env"])
+    globals()["Import"]("env")
+    env = typing.cast("Environment", globals()["env"])
     Board(env).post()
 
 

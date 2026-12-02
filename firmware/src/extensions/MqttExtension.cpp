@@ -7,8 +7,10 @@
 #include "services/ExtensionsService.h"
 #include "services/ModesService.h"
 
+#include <BluetoothLock.h>
 #include <algorithm>
 #include <array>
+#include <btstack.h>
 #include <cstdint>
 #include <cstring>
 #include <format>
@@ -151,6 +153,7 @@ void MqttExtension::closeConnection()
  */
 void MqttExtension::discover()
 {
+    std::array<uint8_t, 6U> mac{};
     const std::string unique{std::format("0x{}_", rp2040.getChipID())};
     JsonDocument discovery{};
     ConnectivityService::onHomeAssistant(discovery, unique);
@@ -171,8 +174,15 @@ void MqttExtension::discover()
     JsonObject device{discovery[HomeAssistant::Abbreviations::device].to<JsonObject>()};
     device[HomeAssistant::Abbreviations::Device::configuration_url].set(
         std::define_static_string(std::string{"http://"} + Kortlinje::device::hostname + ".local"));
-    device[HomeAssistant::Abbreviations::Device::connections][0U][0U].set("mac");
-    device[HomeAssistant::Abbreviations::Device::connections][0U][1U].set(WiFi.macAddress());
+    {
+        BluetoothLock lock{};
+        gap_local_bd_addr(mac.data());
+    }
+    device[HomeAssistant::Abbreviations::Device::connections][0U][0U].set("bluetooth");
+    device[HomeAssistant::Abbreviations::Device::connections][0U][1U].set(formatMac(mac));
+    WiFi.macAddress(mac.data());
+    device[HomeAssistant::Abbreviations::Device::connections][1U][0U].set("mac");
+    device[HomeAssistant::Abbreviations::Device::connections][1U][1U].set(formatMac(mac));
     device[HomeAssistant::Abbreviations::Device::hw_version].set(ARDUINO_VARIANT);
     device[HomeAssistant::Abbreviations::Device::identifiers][0U].set(std::format("0x{}", rp2040.getChipID()));
     device[HomeAssistant::Abbreviations::Device::manufacturer].set("IKEA");
@@ -191,6 +201,12 @@ void MqttExtension::discover()
                                 std::string_view{payload.data(), length},
                                 true,
                                 lwmqtt_qos_t::LWMQTT_QOS0);
+}
+
+std::string MqttExtension::formatMac(const std::array<uint8_t, 6U> &mac)
+{
+    return std::format(
+        "{:02X}:{:02X}:{:02X}:{:02X}:{:02X}:{:02X}", mac[0U], mac[1U], mac[2U], mac[3U], mac[4U], mac[5U]);
 }
 
 /**

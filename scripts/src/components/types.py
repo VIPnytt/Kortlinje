@@ -2,9 +2,6 @@ import collections.abc
 import pathlib
 import typing
 
-BUILD_TARGETS = globals().get("BUILD_TARGETS", [])
-COMMAND_LINE_TARGETS = globals().get("COMMAND_LINE_TARGETS", [])
-
 
 class Action:
     """SCons executable action wrapper."""
@@ -244,7 +241,3 @@ class Environment:
             typing.Any: The wrapped SCons Action object.
         """
         raise NotImplementedError
-
-
-def Import(*vars: str) -> None:
-    raise NotImplementedError

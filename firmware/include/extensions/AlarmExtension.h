@@ -29,7 +29,7 @@ private:
     static inline bool pending{true};
     static inline volatile bool timeout{false};
 
-    static inline volatile alarm_id_t alarmId{0L};
+    static inline volatile alarm_id_t alarmId{0};
 
     static inline AlarmTime alarm1{armed : false, hour : 0U, minute : 0U};
     static inline AlarmTime alarm2{armed : false, hour : 0U, minute : 0U};

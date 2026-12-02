@@ -67,9 +67,9 @@ void MirrorExtension::setStream(bool stream)
     else
     {
         const alarm_id_t _alarmId{alarmId};
-        if (_alarmId > 0L)
+        if (_alarmId > 0)
         {
-            alarmId = 0L;
+            alarmId = 0;
             cancel_alarm(_alarmId);
         }
         udp.close();
@@ -84,7 +84,7 @@ int64_t __time_critical_func(MirrorExtension::onAlarm)(alarm_id_t id, void *user
     static_cast<void>(id);
     auto *self{static_cast<MirrorExtension *>(user_data)};
     self->tick = true;
-    self->alarmId = 0L;
+    self->alarmId = 0;
     return 0LL;
 }
 

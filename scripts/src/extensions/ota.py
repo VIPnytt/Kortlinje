@@ -3,8 +3,6 @@ import typing
 
 if typing.TYPE_CHECKING:
     from ..kortlinje import Kortlinje
-else:
-    pass
 
 
 class Ota:
@@ -24,7 +22,7 @@ class Ota:
         Stores the original credential for upload authentication and replaces the project value with its SHA-256 hexadecimal digest when it is not already a 64-character hash.
         """
         ota = self.project.toml.setdefault("ota", {})
-        if (password := ota.setdefault("password", "")) and len(password) != 64:
+        if password := ota.setdefault("password", ""):
             self.auth = password
             ota["password"] = hashlib.sha256(password.encode()).hexdigest()
 

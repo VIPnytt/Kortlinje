@@ -13,8 +13,8 @@
  */
 void RestExtension::begin()
 {
-    WebServerService::http.on(UriBraces("/rest/{}"), HTTP_GET, &onGet);
-    WebServerService::http.on(UriBraces("/rest/{}"), HTTP_PATCH, &onPatch);
+    WebServerService::http.on(UriBraces("/rest/{}"), http_method::HTTP_GET, &onGet);
+    WebServerService::http.on(UriBraces("/rest/{}"), http_method::HTTP_PATCH, &onPatch);
 }
 
 void RestExtension::onGet()

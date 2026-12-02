@@ -86,6 +86,7 @@ private:
     static constexpr size_t leds{(Display::grid::pixels + 0x7FU) & ~0x7FU};
     static constexpr size_t chips{leds >> 7U};
     static constexpr size_t words{leds >> 5U};
+
     static constexpr uint32_t gridTailMask{(0b1U << (Display::grid::pixels & 31U)) - 1U};
 
     static_assert(std::endian::native == std::endian::little);

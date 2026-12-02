@@ -6,6 +6,7 @@
 #include "modes/HumidityMode.h"
 #include "modes/TemperatureMode.h"
 #include "pio/climate.pio.h"
+#include "services/ConnectivityService.h"
 #include "services/DeviceService.h"
 
 #include <bit>
@@ -68,6 +69,7 @@ void ClimateExtension::handle()
         }
         HumidityMode::set(humidity);
         TemperatureMode::set(temperature);
+        ConnectivityService::advertise(humidity, static_cast<int16_t>(_payload));
         transmit();
     }
 }
@@ -95,6 +97,10 @@ void ClimateExtension::onHomeAssistant(JsonDocument &discovery, std::string_view
         component[HomeAssistant::Abbreviations::platform].set("sensor");
         component[HomeAssistant::Abbreviations::state_class].set("measurement");
         component[HomeAssistant::Abbreviations::state_topic].set(stateTopic);
+        if constexpr (Kortlinje::device::temperature_unit != "°F")
+        {
+            component[HomeAssistant::Abbreviations::suggested_display_precision].set(1U);
+        }
         component[HomeAssistant::Abbreviations::unique_id].set(std::string{unique} + id);
         component[HomeAssistant::Abbreviations::unit_of_measurement].set(Kortlinje::device::temperature_unit);
         component[HomeAssistant::Abbreviations::value_template].set("{{value_json.temperature}}");

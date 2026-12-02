@@ -17,11 +17,11 @@
  */
 void AlexaExtension::begin()
 {
-    WebServerService::http.on("/api", HTTP_POST, &onPostApi);
-    WebServerService::http.on("/api/alexa/lights", HTTP_GET, &onGetLights);
-    WebServerService::http.on("/api/alexa/lights/1", HTTP_GET, &onGetLight);
-    WebServerService::http.on("/api/alexa/lights/1/state", HTTP_PUT, &onPutState);
-    WebServerService::http.on("/description.xml", HTTP_GET, &onGetDescription);
+    WebServerService::http.on("/api", http_method::HTTP_POST, &onPostApi);
+    WebServerService::http.on("/api/alexa/lights", http_method::HTTP_GET, &onGetLights);
+    WebServerService::http.on("/api/alexa/lights/1", http_method::HTTP_GET, &onGetLight);
+    WebServerService::http.on("/api/alexa/lights/1/state", http_method::HTTP_PUT, &onPutState);
+    WebServerService::http.on("/description.xml", http_method::HTTP_GET, &onGetDescription);
     upnp.onPacket(&onUpnp);
 }
 

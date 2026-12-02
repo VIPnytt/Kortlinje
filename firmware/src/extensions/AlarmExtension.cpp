@@ -205,9 +205,9 @@ void AlarmExtension::save()
 void AlarmExtension::cancelTimer()
 {
     const alarm_id_t _alarmId{alarmId};
-    if (_alarmId > 0L)
+    if (_alarmId > 0)
     {
-        alarmId = 0L;
+        alarmId = 0;
         cancel_alarm(_alarmId);
     }
 }
@@ -286,7 +286,7 @@ int64_t __time_critical_func(AlarmExtension::onAlarm)(alarm_id_t id, void *user_
 {
     static_cast<void>(id);
     static_cast<void>(user_data);
-    alarmId = 0L;
+    alarmId = 0;
     if (state == State::RINGING)
     {
         pio_sm_set_enabled(pio2, Alarm::sm1, false);
