@@ -10,6 +10,12 @@ import {
 } from "../extensions/Alarm";
 import { Actions as ExtensionClimateActions } from "../extensions/Climate";
 import {
+  Actions as ExtensionDaylightActions,
+  Link as ExtensionDaylightLink,
+  name as ExtensionDaylightName,
+  MainThird as ExtensionDaylightThird,
+} from "../extensions/Daylight";
+import {
   Actions as ExtensionMessageActions,
   Link as ExtensionMessageLink,
   name as ExtensionMessageName,
@@ -57,6 +63,7 @@ export const SidebarSecondary: Component = () => (
   <SidebarSectionSecondary title={name}>
     <div class="space-y-3">
       <ExtensionAlarmActions />
+      <ExtensionDaylightActions />
       <ExtensionMessageActions />
       <ExtensionMirrorActions />
       <ExtensionPhotocellActions />
@@ -75,6 +82,13 @@ export const MainThird: Component = () => (
       when={WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionAlarmName.toLowerCase()}`}
     >
       <ExtensionAlarmThird />
+    </Match>
+    <Match
+      when={
+        WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionDaylightName.toLowerCase()}`
+      }
+    >
+      <ExtensionDaylightThird />
     </Match>
     <Match
       when={
@@ -113,6 +127,7 @@ export const MainThird: Component = () => (
 export const SidebarThird: Component = () => (
   <SidebarSectionSecondary title={name}>
     <ExtensionAlarmLink />
+    <ExtensionDaylightLink />
     <ExtensionMessageLink />
     <ExtensionMirrorLink />
     <ExtensionOtaLink />

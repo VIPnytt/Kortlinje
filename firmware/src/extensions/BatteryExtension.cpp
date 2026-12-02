@@ -3,6 +3,7 @@
 #include "constants/board.h"
 #include "constants/secrets.h"
 #include "extensions/AlarmExtension.h"
+#include "extensions/DaylightExtension.h"
 #include "pio/battery.pio.h"
 #include "services/DisplayService.h"
 
@@ -120,4 +121,5 @@ void BatteryExtension::sleep()
     }
     DisplayService::setPower(true);
     AlarmExtension::reschedule();
+    DaylightExtension::refresh();
 }

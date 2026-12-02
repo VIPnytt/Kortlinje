@@ -5,6 +5,7 @@
 #include "extensions/BatteryExtension.h"
 #include "extensions/ButtonExtension.h"
 #include "extensions/ClimateExtension.h"
+#include "extensions/DaylightExtension.h"
 #include "extensions/MessageExtension.h"
 #include "extensions/MirrorExtension.h"
 #include "extensions/MqttExtension.h"
@@ -25,6 +26,7 @@ AlexaExtension alexa{};
 BatteryExtension battery{};
 ButtonExtension button{};
 ClimateExtension climate{};
+DaylightExtension daylight{};
 MessageExtension message{};
 MirrorExtension mirror{};
 MqttExtension mqtt{};
@@ -63,12 +65,13 @@ void ExtensionsService::handle()
 
 std::span<ExtensionModule *const> ExtensionsService::getAll()
 {
-    static constexpr std::array<ExtensionModule *, 15U> modules{
+    static constexpr std::array<ExtensionModule *, 16U> modules{
         &Extensions::alarm,
         &Extensions::alexa,
         &Extensions::battery,
         &Extensions::button,
         &Extensions::climate,
+        &Extensions::daylight,
         &Extensions::message,
         &Extensions::mirror,
         &Extensions::mqtt,
@@ -104,6 +107,10 @@ ExtensionModule *const ExtensionsService::getExtension(std::string_view extensio
     if (extensionName == ClimateExtension::name)
     {
         return &Extensions::climate;
+    }
+    if (extensionName == DaylightExtension::name)
+    {
+        return &Extensions::daylight;
     }
     if (extensionName == MessageExtension::name)
     {

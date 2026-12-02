@@ -4,6 +4,7 @@
 #include "modules/ServiceModule.h"
 
 #include <array>
+#include <atomic>
 #include <bit>
 #include <span>
 #include <string>
@@ -66,6 +67,8 @@ public:
     static void invertFrame();
     static void onHomeAssistant(JsonDocument &discovery, std::string_view unique);
     static void onReceive(JsonObjectConst payload, std::string_view source);
+    static void applyBrightness(Brightness _brightness);
+    static void restoreBrightness();
     static void setBrightness(Brightness _brightness);
     static void setFrame(std::span<const uint8_t, Display::grid::bytes> _frame);
     static void setPixel(uint8_t x, uint8_t y, bool lit);
@@ -81,6 +84,10 @@ public:
     [[nodiscard]] static std::array<uint8_t, Display::grid::bytes> getFrame();
 
     [[nodiscard]] static Brightness getBrightness();
+
+    [[nodiscard]] static uint32_t getManualRevision();
+
+    [[nodiscard]] static bool isInitialized();
 
 private:
     static constexpr size_t leds{(Display::grid::pixels + 0x7FU) & ~0x7FU};
@@ -117,7 +124,13 @@ private:
     alignas(4U) static inline std::array<std::array<std::array<uint16_t, 18U>, 2U>, chips> txBuffer{};
 
     static inline Brightness brightness{Brightness::DUTY14};
+    static inline Brightness manualBrightness{Brightness::DUTY14};
+
+    static inline std::atomic<bool> initialized{false};
+
+    static inline std::atomic<uint32_t> manualRevision{0UL};
 
     static void fillBits(size_t offset, size_t count, bool lit);
+    static void sendBrightness();
     static void setBit(size_t idx, bool lit);
 };

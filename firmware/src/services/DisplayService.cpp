@@ -53,10 +53,13 @@ void DisplayService::begin()
         dma_channel_configure(chip, &dma, &pio0->txf[chip], txBuffer[chip][1U].data(), txBuffer[chip][1U].size(), true);
     }
     ConfigHandler::get(name, "brightness", brightness);
+    manualBrightness = brightness;
     const KortlinjeFont font{};
     TextHandler("Hej! ♥", font).draw();
     setPower(true);
     flush();
+    // begin() runs on core 1; automatic brightness on core 0 must wait for this.
+    initialized.store(true, std::memory_order_release);
 }
 
 void DisplayService::handle()
@@ -334,6 +337,10 @@ void DisplayService::flush()
 
 DisplayService::Brightness DisplayService::getBrightness() { return brightness; }
 
+uint32_t DisplayService::getManualRevision() { return manualRevision.load(std::memory_order_relaxed); }
+
+bool DisplayService::isInitialized() { return initialized.load(std::memory_order_acquire); }
+
 std::array<uint8_t, Display::grid::bytes> DisplayService::getFrame()
 {
     return std::bit_cast<std::array<uint8_t, Display::grid::bytes>>(frame);
@@ -427,8 +434,48 @@ void DisplayService::setBit(size_t idx, bool lit)
     }
 }
 
+/**
+ * @brief Applies an automatic brightness level without changing power state or persisting it.
+ *
+ * Does not count as a manual adjustment. While the display is off only the level is stored; it takes effect when
+ * the display is switched on again.
+ *
+ * @param _brightness Brightness level to apply.
+ */
+void DisplayService::applyBrightness(Brightness _brightness)
+{
+    if (_brightness == brightness)
+    {
+        return;
+    }
+    brightness = _brightness;
+    if (power)
+    {
+        sendBrightness();
+    }
+    pending = true;
+}
+
+/**
+ * @brief Re-applies the last manually set brightness level.
+ */
+void DisplayService::restoreBrightness() { applyBrightness(manualBrightness); }
+
+/**
+ * @brief Sets the brightness as a manual adjustment, persists it and switches the display on.
+ *
+ * Every call increments the manual revision so automatic brightness control can detect user input.
+ *
+ * @param _brightness Brightness level to set.
+ */
 void DisplayService::setBrightness(Brightness _brightness)
 {
+    manualRevision.fetch_add(1UL, std::memory_order_relaxed);
+    if (_brightness != manualBrightness)
+    {
+        manualBrightness = _brightness;
+        ConfigHandler::set(name, "brightness", manualBrightness);
+    }
     if (_brightness == brightness)
     {
         if (!power)
@@ -439,6 +486,12 @@ void DisplayService::setBrightness(Brightness _brightness)
     }
     power = true;
     brightness = _brightness;
+    sendBrightness();
+    pending = true;
+}
+
+void DisplayService::sendBrightness()
+{
     const uint16_t command{static_cast<uint16_t>((0b1000'1000U | static_cast<uint16_t>(brightness)) << 1U)};
     for (size_t chip{0U}; chip < chips; ++chip)
     {
@@ -452,8 +505,6 @@ void DisplayService::setBrightness(Brightness _brightness)
         dma_channel_transfer_from_buffer_now(chip, _txBuffer.data(), 2U);
         txBank[chip] ^= 1U;
     }
-    ConfigHandler::set(name, "brightness", brightness);
-    pending = true;
 }
 
 void DisplayService::setFrame(std::span<const uint8_t, Display::grid::bytes> _frame)
