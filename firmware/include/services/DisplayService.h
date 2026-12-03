@@ -4,7 +4,6 @@
 #include "modules/ServiceModule.h"
 
 #include <array>
-#include <atomic>
 #include <bit>
 #include <span>
 #include <string>
@@ -85,10 +84,6 @@ public:
 
     [[nodiscard]] static Brightness getBrightness();
 
-    [[nodiscard]] static uint32_t getManualRevision();
-
-    [[nodiscard]] static bool isInitialized();
-
 private:
     static constexpr size_t leds{(Display::grid::pixels + 0x7FU) & ~0x7FU};
     static constexpr size_t chips{leds >> 7U};
@@ -125,10 +120,6 @@ private:
 
     static inline Brightness brightness{Brightness::DUTY14};
     static inline Brightness manualBrightness{Brightness::DUTY14};
-
-    static inline std::atomic<bool> initialized{false};
-
-    static inline std::atomic<uint32_t> manualRevision{0UL};
 
     static void fillBits(size_t offset, size_t count, bool lit);
     static void sendBrightness();

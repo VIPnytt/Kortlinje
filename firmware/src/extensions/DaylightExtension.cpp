@@ -7,10 +7,10 @@
 #include "services/DeviceService.h"
 #include "services/DisplayService.h"
 
-#include <Arduino.h>
 #include <ArduinoJson.h>
 #include <cmath>
 #include <cstdlib>
+#include <ctime>
 #include <meta>
 #include <string>
 
@@ -21,31 +21,6 @@ static float parseCoordinate(std::string_view text)
     char *end{nullptr};
     const float value{std::strtof(terminated.c_str(), &end)};
     return end != terminated.c_str() && std::isfinite(value) ? value : 0.F;
-}
-
-/**
- * @brief Reads an optional coordinate into a candidate value.
- *
- * @return false if the field is present but has the wrong type, is not finite or is out of range.
- */
-static bool readCoordinate(JsonObjectConst payload, const char *key, float limit, float &out)
-{
-    const JsonVariantConst variant{payload[key]};
-    if (variant.isNull())
-    {
-        return true;
-    }
-    if (!variant.is<float>())
-    {
-        return false;
-    }
-    const auto value{variant.as<float>()};
-    if (!std::isfinite(value) || value < -limit || value > limit)
-    {
-        return false;
-    }
-    out = value;
-    return true;
 }
 
 /**
@@ -76,9 +51,16 @@ static bool readLevel(JsonObjectConst payload, const char *key, uint8_t &out)
 
 static bool isValidLevel(uint8_t level) { return level >= 1U && level <= SolarHandler::duty.size(); }
 
+/** @brief Whether the display brightness differs from the level this extension last applied. */
+bool DaylightExtension::isOverridden()
+{
+    return enabled && target != 0U && static_cast<uint8_t>(DisplayService::getBrightness()) + 1U != target;
+}
+
 void DaylightExtension::begin()
 {
-    ConfigHandler::get(name, "enabled", enabled);
+    latitude = parseCoordinate(Kortlinje::weather::latitude);
+    longitude = parseCoordinate(Kortlinje::weather::longitude);
     ConfigHandler::get(name, "night_brightness", profile.nightLevel);
     ConfigHandler::get(name, "day_brightness", profile.dayLevel);
     if (!isValidLevel(profile.nightLevel) || !isValidLevel(profile.dayLevel) || profile.dayLevel < profile.nightLevel)
@@ -86,118 +68,67 @@ void DaylightExtension::begin()
         profile.nightLevel = SolarHandler::defaultNightLevel;
         profile.dayLevel = SolarHandler::defaultDayLevel;
     }
-    if (!ConfigHandler::get(name, "latitude", latitude))
+    ConfigHandler::get(name, "enabled", enabled);
+    if (enabled)
     {
-        latitude = parseCoordinate(Kortlinje::weather::latitude);
+        tick = true;
+        alarmId = add_alarm_in_ms(interval, &onAlarm, nullptr, true);
     }
-    if (!ConfigHandler::get(name, "longitude", longitude))
-    {
-        longitude = parseCoordinate(Kortlinje::weather::longitude);
-    }
-    seenRevision = DisplayService::getManualRevision();
 }
 
 void DaylightExtension::handle()
 {
-    // DisplayService initialises on core 1; wait until its brightness state is loaded.
-    if (!DisplayService::isInitialized())
+    if (tick)
     {
-        return;
-    }
-    const uint32_t revision{DisplayService::getManualRevision()};
-    if (revision != seenRevision)
-    {
-        seenRevision = revision;
-        if (enabled && !paused)
+        tick = false;
+        if (enabled)
         {
-            // Manual adjustment: hold it until the next phase change.
-            paused = true;
-            pausePhase = phase;
-            target = 0U;
-            dirty = true;
-        }
-    }
-    if (enabled)
-    {
-        const uint32_t now{millis()};
-        if (!timeValid && now - lastClockPoll >= clockPollInterval)
-        {
-            lastClockPoll = now;
-            if (time(nullptr) >= validEpoch)
-            {
-                evaluateNow = true;
-            }
-        }
-        if (evaluateNow || now - lastRun >= interval)
-        {
-            evaluateNow = false;
-            lastRun = now;
             evaluate();
         }
     }
-    if (dirty)
+    if (pending)
     {
+        pending = false;
         transmit();
+    }
+}
+
+void DaylightExtension::cancelAlarm()
+{
+    const alarm_id_t _alarmId{alarmId};
+    if (_alarmId > 0)
+    {
+        alarmId = 0;
+        cancel_alarm(_alarmId);
     }
 }
 
 void DaylightExtension::evaluate()
 {
-    const time_t now{time(nullptr)};
-    timeValid = now >= validEpoch;
-    const bool locationValid{latitude != 0.F || longitude != 0.F};
-    if (!timeValid || !locationValid)
+    // A manual change made earlier in this loop iteration may not have been transmitted yet; don't overwrite it.
+    if (isOverridden())
     {
-        // Not ready: leave the brightness untouched.
-        if (ready)
-        {
-            dirty = true;
-        }
-        ready = false;
-        elevation = NAN;
-        phase.reset();
-        target = 0U;
-        reported = 0U;
+        setEnabled(false, false);
         return;
     }
-    if (!ready)
-    {
-        ready = true;
-        dirty = true;
-    }
-    elevation = SolarHandler::elevation(now, latitude, longitude);
+    elevation = SolarHandler::elevation(time(nullptr), latitude, longitude);
     const SolarHandler::Phase current{SolarHandler::phase(elevation, profile)};
-    if (paused)
+    const uint8_t next{SolarHandler::levelWithHysteresis(elevation, profile, target)};
+    if (!phase.has_value() || *phase != current || next != target)
     {
-        if (!pausePhase.has_value())
-        {
-            pausePhase = current;
-        }
-        else if (*pausePhase != current)
-        {
-            paused = false;
-            pausePhase.reset();
-            target = 0U;
-            dirty = true;
-        }
-    }
-    uint8_t next{0U};
-    if (paused)
-    {
-        next = SolarHandler::level(elevation, profile);
-    }
-    else
-    {
-        target = SolarHandler::levelWithHysteresis(elevation, profile, target);
-        DisplayService::applyBrightness(static_cast<DisplayService::Brightness>(target - 1U));
-        next = target;
-    }
-    if (!phase.has_value() || *phase != current || next != reported)
-    {
-        dirty = true;
+        pending = true;
     }
     phase = current;
-    reported = next;
+    target = next;
+    DisplayService::applyBrightness(static_cast<DisplayService::Brightness>(target - 1U));
+}
+
+int64_t __time_critical_func(DaylightExtension::onAlarm)(alarm_id_t id, void *user_data)
+{
+    static_cast<void>(id);
+    static_cast<void>(user_data);
+    tick = true;
+    return static_cast<int64_t>(interval) * 1'000LL;
 }
 
 /**
@@ -227,22 +158,17 @@ void DaylightExtension::onHomeAssistant(JsonDocument &discovery, std::string_vie
 }
 
 /**
- * @brief Applies settings and commands. Invalid fields are ignored; any rejection re-transmits the current state.
+ * @brief Applies `enabled`, `night_brightness` and `day_brightness`. Rejected fields re-transmit the current state.
  *
- * @param payload JSON object with any of `enabled`, `night_brightness`, `day_brightness`, `latitude`, `longitude`
- * and `resume`.
+ * @param payload JSON object with any of the accepted keys.
  * @param source Origin of the payload (unused).
  */
 void DaylightExtension::onReceive(JsonObjectConst payload, std::string_view source)
 {
     static_cast<void>(source);
     bool valid{true};
-    float nextLatitude{latitude};
-    float nextLongitude{longitude};
     uint8_t nightLevel{profile.nightLevel};
     uint8_t dayLevel{profile.dayLevel};
-    valid &= readCoordinate(payload, "latitude", 90.F, nextLatitude);
-    valid &= readCoordinate(payload, "longitude", 180.F, nextLongitude);
     valid &= readLevel(payload, "night_brightness", nightLevel);
     valid &= readLevel(payload, "day_brightness", dayLevel);
     if (dayLevel < nightLevel)
@@ -252,18 +178,6 @@ void DaylightExtension::onReceive(JsonObjectConst payload, std::string_view sour
         valid = false;
     }
     bool changed{false};
-    if (nextLatitude != latitude)
-    {
-        latitude = nextLatitude;
-        ConfigHandler::set(name, "latitude", latitude);
-        changed = true;
-    }
-    if (nextLongitude != longitude)
-    {
-        longitude = nextLongitude;
-        ConfigHandler::set(name, "longitude", longitude);
-        changed = true;
-    }
     if (nightLevel != profile.nightLevel)
     {
         profile.nightLevel = nightLevel;
@@ -278,57 +192,48 @@ void DaylightExtension::onReceive(JsonObjectConst payload, std::string_view sour
     }
     if (changed)
     {
-        // Re-evaluate without hysteresis against the new settings.
-        target = 0U;
-        evaluateNow = true;
-        dirty = true;
+        pending = true;
+        if (enabled)
+        {
+            // Apply the new levels right away, without hysteresis against the old ones.
+            target = 0U;
+            tick = true;
+        }
     }
     if (payload["enabled"].is<bool>())
     {
-        setEnabled(payload["enabled"].as<bool>());
-    }
-    else if (!payload["enabled"].isNull())
-    {
-        valid = false;
-    }
-    if (payload["resume"].is<bool>() && payload["resume"].as<bool>())
-    {
-        resume();
+        setEnabled(payload["enabled"].as<bool>(), true);
     }
     if (!valid)
     {
-        dirty = true;
+        pending = true;
     }
 }
 
-void DaylightExtension::refresh() { evaluateNow = true; }
-
-/** @brief Clears all runtime state derived from evaluation. */
-void DaylightExtension::reset()
+/**
+ * @brief Disables daylight brightness when the display brightness is changed by anything other than this extension.
+ *
+ * @param payload Transmitted state.
+ * @param source Module that transmitted the state.
+ */
+void DaylightExtension::onTransmit(JsonObjectConst payload, std::string_view source)
 {
-    paused = false;
-    pausePhase.reset();
-    ready = false;
-    timeValid = false;
-    elevation = NAN;
-    phase.reset();
-    target = 0U;
-    reported = 0U;
-}
-
-void DaylightExtension::resume()
-{
-    if (enabled && paused)
+    static_cast<void>(payload);
+    // Compare the current brightness rather than the payload, which may be a stale queued update.
+    if (source == DisplayService::name && isOverridden())
     {
-        paused = false;
-        pausePhase.reset();
-        target = 0U;
-        evaluateNow = true;
-        dirty = true;
+        setEnabled(false, false);
     }
 }
 
-void DaylightExtension::setEnabled(bool enable)
+/**
+ * @brief Enables or disables daylight brightness.
+ *
+ * @param enable New state.
+ * @param restore Whether to restore the manual brightness when disabling. False after a manual change, so the
+ * user's new value is kept.
+ */
+void DaylightExtension::setEnabled(bool enable, bool restore)
 {
     if (enable == enabled)
     {
@@ -336,33 +241,33 @@ void DaylightExtension::setEnabled(bool enable)
     }
     enabled = enable;
     ConfigHandler::set(name, "enabled", enabled);
-    reset();
+    cancelAlarm();
+    elevation = NAN;
+    phase.reset();
+    target = 0U;
     if (enabled)
     {
-        seenRevision = DisplayService::getManualRevision();
-        evaluateNow = true;
+        tick = true;
+        alarmId = add_alarm_in_ms(interval, &onAlarm, nullptr, true);
     }
-    else
+    else if (restore)
     {
         DisplayService::restoreBrightness();
     }
-    dirty = true;
+    pending = true;
 }
 
 void DaylightExtension::transmit()
 {
-    dirty = false;
     JsonDocument doc{};
     doc["enabled"].set(enabled);
     doc["night_brightness"].set(profile.nightLevel);
     doc["day_brightness"].set(profile.dayLevel);
-    doc["latitude"].set(latitude);
-    doc["longitude"].set(longitude);
-    if (ready)
+    if (enabled && phase.has_value())
     {
         doc["elevation"].set(std::round(elevation * 10.F) / 10.F);
-        doc["phase"].set(SolarHandler::phaseName(phase.value_or(SolarHandler::Phase::NIGHT)));
-        doc["target"].set(reported);
+        doc["phase"].set(SolarHandler::phaseName(*phase));
+        doc["target"].set(target);
     }
     else
     {
@@ -370,7 +275,5 @@ void DaylightExtension::transmit()
         doc["phase"].set(nullptr);
         doc["target"].set(nullptr);
     }
-    doc["paused"].set(paused);
-    doc["ready"].set(ready);
     DeviceService::transmit(doc.as<JsonObjectConst>(), name);
 }

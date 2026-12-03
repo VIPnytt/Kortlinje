@@ -58,8 +58,6 @@ void DisplayService::begin()
     TextHandler("Hej! ♥", font).draw();
     setPower(true);
     flush();
-    // begin() runs on core 1; automatic brightness on core 0 must wait for this.
-    initialized.store(true, std::memory_order_release);
 }
 
 void DisplayService::handle()
@@ -337,10 +335,6 @@ void DisplayService::flush()
 
 DisplayService::Brightness DisplayService::getBrightness() { return brightness; }
 
-uint32_t DisplayService::getManualRevision() { return manualRevision.load(std::memory_order_relaxed); }
-
-bool DisplayService::isInitialized() { return initialized.load(std::memory_order_acquire); }
-
 std::array<uint8_t, Display::grid::bytes> DisplayService::getFrame()
 {
     return std::bit_cast<std::array<uint8_t, Display::grid::bytes>>(frame);
@@ -464,13 +458,10 @@ void DisplayService::restoreBrightness() { applyBrightness(manualBrightness); }
 /**
  * @brief Sets the brightness as a manual adjustment, persists it and switches the display on.
  *
- * Every call increments the manual revision so automatic brightness control can detect user input.
- *
  * @param _brightness Brightness level to set.
  */
 void DisplayService::setBrightness(Brightness _brightness)
 {
-    manualRevision.fetch_add(1UL, std::memory_order_relaxed);
     if (_brightness != manualBrightness)
     {
         manualBrightness = _brightness;
