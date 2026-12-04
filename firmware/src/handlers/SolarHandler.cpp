@@ -41,19 +41,6 @@ float SolarHandler::elevation(time_t utc, float latitude, float longitude)
     return static_cast<float>(std::asin(std::clamp(sine, -1.0, 1.0)) * toDegrees);
 }
 
-SolarHandler::Phase SolarHandler::phase(float elevation, const Profile &profile)
-{
-    if (elevation <= profile.nightElevation)
-    {
-        return Phase::NIGHT;
-    }
-    if (elevation >= profile.dayElevation)
-    {
-        return Phase::DAY;
-    }
-    return Phase::TWILIGHT;
-}
-
 uint8_t SolarHandler::level(float elevation, const Profile &profile)
 {
     constexpr auto levels{static_cast<uint8_t>(duty.size())};
@@ -103,18 +90,4 @@ uint8_t SolarHandler::levelWithHysteresis(float elevation, const Profile &profil
     }
     const uint8_t candidate{level(elevation + hysteresis, profile)};
     return candidate < current ? candidate : current;
-}
-
-const char *SolarHandler::phaseName(Phase phase)
-{
-    switch (phase)
-    {
-    case Phase::NIGHT:
-        return "night";
-    case Phase::TWILIGHT:
-        return "twilight";
-    case Phase::DAY:
-        return "day";
-    }
-    return "";
 }

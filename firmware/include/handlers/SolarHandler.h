@@ -23,13 +23,6 @@ public:
     static constexpr uint8_t defaultNightLevel{1U};
     static constexpr uint8_t defaultDayLevel{static_cast<uint8_t>(duty.size())};
 
-    enum class Phase : uint8_t
-    {
-        NIGHT,
-        TWILIGHT,
-        DAY,
-    };
-
     struct Profile
     {
         float nightElevation{SolarHandler::nightElevation};
@@ -48,9 +41,6 @@ public:
      */
     [[nodiscard]] static float elevation(time_t utc, float latitude, float longitude);
 
-    /** @brief Classifies an elevation into night, twilight or day. */
-    [[nodiscard]] static Phase phase(float elevation, const Profile &profile);
-
     /** @brief Brightness level (1–8) for an elevation, interpolated by duty cycle, without hysteresis. */
     [[nodiscard]] static uint8_t level(float elevation, const Profile &profile);
 
@@ -60,6 +50,4 @@ public:
      * @param current Currently applied level, or 0 when there is none.
      */
     [[nodiscard]] static uint8_t levelWithHysteresis(float elevation, const Profile &profile, uint8_t current);
-
-    [[nodiscard]] static const char *phaseName(Phase phase);
 };

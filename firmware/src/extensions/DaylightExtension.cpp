@@ -111,15 +111,8 @@ void DaylightExtension::evaluate()
         setEnabled(false, false);
         return;
     }
-    elevation = SolarHandler::elevation(time(nullptr), latitude, longitude);
-    const SolarHandler::Phase current{SolarHandler::phase(elevation, profile)};
-    const uint8_t next{SolarHandler::levelWithHysteresis(elevation, profile, target)};
-    if (!phase.has_value() || *phase != current || next != target)
-    {
-        pending = true;
-    }
-    phase = current;
-    target = next;
+    const float elevation{SolarHandler::elevation(time(nullptr), latitude, longitude)};
+    target = SolarHandler::levelWithHysteresis(elevation, profile, target);
     DisplayService::applyBrightness(static_cast<DisplayService::Brightness>(target - 1U));
 }
 
@@ -242,8 +235,6 @@ void DaylightExtension::setEnabled(bool enable, bool restore)
     enabled = enable;
     ConfigHandler::set(name, "enabled", enabled);
     cancelAlarm();
-    elevation = NAN;
-    phase.reset();
     target = 0U;
     if (enabled)
     {
@@ -263,17 +254,5 @@ void DaylightExtension::transmit()
     doc["enabled"].set(enabled);
     doc["night_brightness"].set(profile.nightLevel);
     doc["day_brightness"].set(profile.dayLevel);
-    if (enabled && phase.has_value())
-    {
-        doc["elevation"].set(std::round(elevation * 10.F) / 10.F);
-        doc["phase"].set(SolarHandler::phaseName(*phase));
-        doc["target"].set(target);
-    }
-    else
-    {
-        doc["elevation"].set(nullptr);
-        doc["phase"].set(nullptr);
-        doc["target"].set(nullptr);
-    }
     DeviceService::transmit(doc.as<JsonObjectConst>(), name);
 }

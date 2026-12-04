@@ -3,8 +3,6 @@
 #include "handlers/SolarHandler.h"
 #include "modules/ExtensionModule.h"
 
-#include <cmath>
-#include <optional>
 #include <pico/time.h>
 #include <string_view>
 
@@ -25,8 +23,6 @@ private:
     /** @brief Thresholds are built-in constants; only the two levels are configurable. */
     static inline SolarHandler::Profile profile{};
 
-    static inline float elevation{NAN};
-    static inline std::optional<SolarHandler::Phase> phase{};
     /** @brief Applied level (1–8), or 0 when none has been applied yet. */
     static inline uint8_t target{0U};
 
