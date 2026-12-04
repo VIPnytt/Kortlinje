@@ -17,6 +17,7 @@ import { name as FontsName, receiver as FontsReceiver } from "../services/Fonts"
 import { name as ModesName, receiver as ModesReceiver } from "../services/Modes";
 import { name as ExtensionAlarmName, receiver as ExtensionAlarmReceiver } from "./Alarm";
 import { name as ExtensionClimateName, receiver as ExtensionClimateReceiver } from "./Climate";
+import { name as ExtensionDaylightName, receiver as ExtensionDaylightReceiver } from "./Daylight";
 import { name as ExtensionMessageName, receiver as ExtensionMessageReceiver } from "./Message";
 import { name as ExtensionMirrorName, receiver as ExtensionMirrorReceiver } from "./Mirror";
 import {
@@ -66,6 +67,7 @@ export const WebSocketmessages: ParentComponent = (props) => {
       json[ModesName] && ModesReceiver(json[ModesName]);
       json[ExtensionAlarmName] && ExtensionAlarmReceiver(json[ExtensionAlarmName]);
       json[ExtensionClimateName] && ExtensionClimateReceiver(json[ExtensionClimateName]);
+      json[ExtensionDaylightName] && ExtensionDaylightReceiver(json[ExtensionDaylightName]);
       json[ExtensionMessageName] && ExtensionMessageReceiver(json[ExtensionMessageName]);
       json[ExtensionMirrorName] && ExtensionMirrorReceiver(json[ExtensionMirrorName]);
       json[ExtensionPhotocellName] && ExtensionPhotocellReceiver(json[ExtensionPhotocellName]);
