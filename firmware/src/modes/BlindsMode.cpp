@@ -1,8 +1,8 @@
 #include "modes/BlindsMode.h"
 
-BlindsMode::~BlindsMode() { cancel_repeating_timer(&timer); }
+#include "services/ModesService.h"
 
-void BlindsMode::begin() { add_repeating_timer_us(-static_cast<int64_t>(0b1U << 18U), &onTimer, this, &timer); }
+void BlindsMode::begin() { static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 18U), &onTimer)); }
 
 /**
  * @brief Advances the blinds animation after the update interval elapses.

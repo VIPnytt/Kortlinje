@@ -1,8 +1,8 @@
 #include "modes/CircleMode.h"
 
-CircleMode::~CircleMode() { cancel_repeating_timer(&timer); }
+#include "services/ModesService.h"
 
-void CircleMode::begin() { add_repeating_timer_us(-static_cast<int64_t>(0b1U << 16U), &onTimer, this, &timer); }
+void CircleMode::begin() { static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 16U), &onTimer)); }
 
 /**
  * @brief Advances the expanding concentric-circle animation on each timer tick.

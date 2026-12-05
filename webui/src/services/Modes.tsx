@@ -1,9 +1,7 @@
 import { mdiClockDigital, mdiImageFrame } from "@mdi/js";
 import { type Component, createSignal, For, Match, Switch } from "solid-js";
-
 import { Icon } from "../components/Icon";
 import { WebSocketWS } from "../extensions/WebSocket";
-import { SidebarSection, SidebarSectionSecondary, WebUiPath } from "../extensions/WebUi";
 import {
   Main as ModeAnimationMain,
   name as ModeAnimationName,
@@ -28,6 +26,7 @@ import {
   Sidebar as ModeTickerSidebar,
 } from "../modes/Ticker";
 import { name as ModeWeatherName, Sidebar as ModeWeatherSidebar } from "../modes/Weather";
+import { SidebarSection, SidebarSectionSecondary, WebServerPath } from "../services/WebServer";
 import { MainSecondary as DeviceMainSecondary } from "./Device";
 import { MainPreview as DisplayMainPreview, DisplayPowerSet } from "./Display";
 
@@ -118,10 +117,10 @@ export const SidebarSecondary: Component = () => (
 
 export const MainThird: Component = () => (
   <Switch fallback={<DeviceMainSecondary />}>
-    <Match when={WebUiPath() === `/${name.toLowerCase()}/${ModeCountdownName.toLowerCase()}`}>
+    <Match when={WebServerPath() === `/${name.toLowerCase()}/${ModeCountdownName.toLowerCase()}`}>
       <ModeCountdownMain />
     </Match>
-    <Match when={WebUiPath() === `/${name.toLowerCase()}/${ModeTickerName.toLowerCase()}`}>
+    <Match when={WebServerPath() === `/${name.toLowerCase()}/${ModeTickerName.toLowerCase()}`}>
       <ModeTickerMain />
     </Match>
   </Switch>

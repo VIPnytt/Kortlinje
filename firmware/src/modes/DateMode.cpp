@@ -3,12 +3,11 @@
 #include "fonts/KortlinjeFont.h"
 #include "handlers/TextHandler.h"
 #include "services/DisplayService.h"
+#include "services/ModesService.h"
 
 #include <string>
 
-DateMode::~DateMode() { cancel_repeating_timer(&timer); }
-
-void DateMode::begin() { add_repeating_timer_us(-static_cast<int64_t>(0b1U << 20U), &onTimer, this, &timer); }
+void DateMode::begin() { static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 20U), &onTimer)); }
 
 void DateMode::handle()
 {
@@ -30,8 +29,8 @@ void DateMode::handle()
     }
 }
 
-bool __time_critical_func(DateMode::onTimer)(repeating_timer *timer_data)
+bool __time_critical_func(DateMode::onTimer)(repeating_timer *rt)
 {
-    static_cast<DateMode *>(timer_data->user_data)->tick = true;
+    static_cast<DateMode *>(rt->user_data)->tick = true;
     return true;
 }

@@ -6,16 +6,15 @@
 #include "extensions/ButtonExtension.h"
 #include "extensions/ClimateExtension.h"
 #include "extensions/DaylightExtension.h"
+#include "extensions/EventStreamExtension.h"
 #include "extensions/MessageExtension.h"
 #include "extensions/MirrorExtension.h"
 #include "extensions/MqttExtension.h"
 #include "extensions/OtaExtension.h"
 #include "extensions/PhotocellExtension.h"
 #include "extensions/PlaylistExtension.h"
-#include "extensions/RestExtension.h"
 #include "extensions/SignExtension.h"
 #include "extensions/WebSocketExtension.h"
-#include "extensions/WebUiExtension.h"
 
 #include <array>
 
@@ -27,16 +26,15 @@ BatteryExtension battery{};
 ButtonExtension button{};
 ClimateExtension climate{};
 DaylightExtension daylight{};
+EventStreamExtension eventStream{};
 MessageExtension message{};
 MirrorExtension mirror{};
 MqttExtension mqtt{};
 OtaExtension ota{};
 PhotocellExtension photocell{};
 PlaylistExtension playlist{};
-RestExtension rest{};
 SignExtension sign{};
 WebSocketExtension webSocket{};
-WebUiExtension webUi{};
 } // namespace Extensions
 
 void ExtensionsService::configure()
@@ -65,23 +63,22 @@ void ExtensionsService::handle()
 
 std::span<ExtensionModule *const> ExtensionsService::getAll()
 {
-    static constexpr std::array<ExtensionModule *, 16U> modules{
+    static constexpr std::array<ExtensionModule *, 15U> modules{
         &Extensions::alarm,
         &Extensions::alexa,
         &Extensions::battery,
         &Extensions::button,
         &Extensions::climate,
         &Extensions::daylight,
+        &Extensions::eventStream,
         &Extensions::message,
         &Extensions::mirror,
         &Extensions::mqtt,
         &Extensions::ota,
         &Extensions::photocell,
         &Extensions::playlist,
-        &Extensions::rest,
         &Extensions::sign,
         &Extensions::webSocket,
-        &Extensions::webUi,
     };
     return modules;
 }
@@ -112,6 +109,10 @@ ExtensionModule *const ExtensionsService::getExtension(std::string_view extensio
     {
         return &Extensions::daylight;
     }
+    if (extensionName == EventStreamExtension::name)
+    {
+        return &Extensions::eventStream;
+    }
     if (extensionName == MessageExtension::name)
     {
         return &Extensions::message;
@@ -136,10 +137,6 @@ ExtensionModule *const ExtensionsService::getExtension(std::string_view extensio
     {
         return &Extensions::playlist;
     }
-    if (extensionName == RestExtension::name)
-    {
-        return &Extensions::rest;
-    }
     if (extensionName == SignExtension::name)
     {
         return &Extensions::sign;
@@ -147,10 +144,6 @@ ExtensionModule *const ExtensionsService::getExtension(std::string_view extensio
     if (extensionName == WebSocketExtension::name)
     {
         return &Extensions::webSocket;
-    }
-    if (extensionName == WebUiExtension::name)
-    {
-        return &Extensions::webUi;
     }
     return nullptr;
 }

@@ -1,6 +1,5 @@
 #pragma once
 
-#include "constants/secrets.h"
 #include "modules/ModeModule.h"
 
 #include <array>
@@ -17,25 +16,6 @@
 class WeatherMode final : public ModeModule
 {
 private:
-    static constexpr std::array<const char *, 1U> urlsOpenMeteo{
-        std::define_static_string(std::string{"https://api.open-meteo.com/v1/forecast?latitude="} +
-                                  Kortlinje::weather::latitude + "&longitude=" + Kortlinje::weather::longitude +
-                                  (Kortlinje::device::temperature_unit == "°F"
-                                       ? "&current=temperature_2m,weather_code&temperature_unit=fahrenheit"
-                                       : "&current=temperature_2m,weather_code&temperature_unit=celsius")),
-    };
-    static constexpr std::array<const char *, 2U> urlsWttrIn{
-        std::define_static_string(std::string{"https://wttr.in/"} + Kortlinje::weather::latitude + "," +
-                                  Kortlinje::weather::longitude + "?format=j1"),
-        std::define_static_string(std::string{"https://wttr.in/"} + Kortlinje::weather::latitude + "," +
-                                  Kortlinje::weather::longitude + "?format=j2"),
-    };
-    static constexpr std::array<const char *, 2U> urlsYr{
-        std::define_static_string(std::string{"https://api.met.no/weatherapi/locationforecast/2.0/complete?lat="} +
-                                  Kortlinje::weather::latitude + "&lon=" + Kortlinje::weather::longitude),
-        std::define_static_string(std::string{"https://api.met.no/weatherapi/nowcast/2.0/complete?lat="} +
-                                  Kortlinje::weather::latitude + "&lon=" + Kortlinje::weather::longitude),
-    };
     static constexpr std::array<uint16_t, 9U> bitmapClear{
         0b000111000U,
         0b011111110U,
@@ -118,6 +98,10 @@ private:
         0b1000000000000U,
     };
 
+    static const std::array<const char *, 1U> urlsOpenMeteo;
+    static const std::array<const char *, 2U> urlsWttrIn;
+    static const std::array<const char *, 2U> urlsYr;
+
     enum class Condition : uint8_t
     {
         CLEAR,
@@ -169,6 +153,8 @@ private:
     [[nodiscard]] static int64_t onAlarm(alarm_id_t id, void *user_data);
 
     [[nodiscard]] static std::span<const uint16_t> getSign(Condition cond);
+
+    [[nodiscard]] static consteval std::string formatCoordinate(float value);
 
     template <typename T>
     [[nodiscard]] static std::optional<Condition>

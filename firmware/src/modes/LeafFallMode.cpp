@@ -1,8 +1,8 @@
 #include "modes/LeafFallMode.h"
 
-#include <api/Common.h>
+#include "services/ModesService.h"
 
-LeafFallMode::~LeafFallMode() { cancel_repeating_timer(&timer); }
+#include <api/Common.h>
 
 /**
  * @brief Initializes leaf coordinates and renders the initial frame.
@@ -19,7 +19,7 @@ void LeafFallMode::begin()
         } while (DisplayService::getPixel(leaf.x, leaf.y));
         DisplayService::setPixel(leaf.x, leaf.y, true);
     }
-    add_repeating_timer_us(-static_cast<int64_t>(0b1U << 16U), &onTimer, this, &timer);
+    static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 16U), &onTimer));
 }
 
 /**

@@ -8,71 +8,19 @@
 #include "services/DisplayService.h"
 
 #include <ArduinoJson.h>
+#include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <ctime>
 #include <meta>
+#include <numbers>
 #include <string>
-
-/** @brief Parses a compile-time coordinate string, falling back to 0 when it is not a number. */
-static float parseCoordinate(std::string_view text)
-{
-    const std::string terminated{text};
-    char *end{nullptr};
-    const float value{std::strtof(terminated.c_str(), &end)};
-    return end != terminated.c_str() && std::isfinite(value) ? value : 0.F;
-}
-
-/**
- * @brief Reads an optional brightness level (1–8) into a candidate value. Integral floats such as 3.0 are accepted.
- *
- * @return false if the field is present but invalid.
- */
-static bool readLevel(JsonObjectConst payload, const char *key, uint8_t &out)
-{
-    const JsonVariantConst variant{payload[key]};
-    if (variant.isNull())
-    {
-        return true;
-    }
-    if (!variant.is<float>())
-    {
-        return false;
-    }
-    const auto value{variant.as<float>()};
-    if (!std::isfinite(value) || value != std::floor(value) || value < 1.F ||
-        value > static_cast<float>(SolarHandler::duty.size()))
-    {
-        return false;
-    }
-    out = static_cast<uint8_t>(value);
-    return true;
-}
-
-static bool isValidLevel(uint8_t level) { return level >= 1U && level <= SolarHandler::duty.size(); }
-
-/** @brief Whether the display brightness differs from the level this extension last applied. */
-bool DaylightExtension::isOverridden()
-{
-    return enabled && target != 0U && static_cast<uint8_t>(DisplayService::getBrightness()) + 1U != target;
-}
 
 void DaylightExtension::begin()
 {
-    latitude = parseCoordinate(Kortlinje::weather::latitude);
-    longitude = parseCoordinate(Kortlinje::weather::longitude);
-    ConfigHandler::get(name, "night_brightness", profile.nightLevel);
-    ConfigHandler::get(name, "day_brightness", profile.dayLevel);
-    if (!isValidLevel(profile.nightLevel) || !isValidLevel(profile.dayLevel) || profile.dayLevel < profile.nightLevel)
-    {
-        profile.nightLevel = SolarHandler::defaultNightLevel;
-        profile.dayLevel = SolarHandler::defaultDayLevel;
-    }
     ConfigHandler::get(name, "enabled", enabled);
     if (enabled)
     {
-        tick = true;
-        alarmId = add_alarm_in_ms(interval, &onAlarm, nullptr, true);
+        startTimer();
     }
 }
 
@@ -86,21 +34,41 @@ void DaylightExtension::handle()
             evaluate();
         }
     }
-    if (pending)
+    else if (pending)
     {
         pending = false;
         transmit();
     }
 }
 
-void DaylightExtension::cancelAlarm()
+/**
+ * @brief Calculates the geometric solar elevation (degrees), without atmospheric refraction.
+ *
+ * NOAA / Meeus low precision solar position, accurate to roughly 0.01° for the current century.
+ * Calculated in double precision: the sidereal time term reaches ~10⁶ degrees, where single precision would lose
+ * about 0.1° of resolution.
+ */
+float DaylightExtension::elevation()
 {
-    const alarm_id_t _alarmId{alarmId};
-    if (_alarmId > 0)
-    {
-        alarmId = 0;
-        cancel_alarm(_alarmId);
-    }
+    constexpr double toRadians{std::numbers::pi / 180.0};
+    // Days since J2000.0 (JD 2451545.0); the Unix epoch is JD 2440587.5.
+    const double days{(static_cast<double>(time(nullptr)) / 86'400.0) + (2'440'587.5 - 2'451'545.0)};
+    const double meanLongitude{normalize(280.460 + (0.9856474 * days))};
+    const double meanAnomaly{normalize(357.528 + (0.9856003 * days)) * toRadians};
+    const double eclipticLongitude{
+        normalize(meanLongitude + (1.915 * std::sin(meanAnomaly)) + (0.020 * std::sin(2.0 * meanAnomaly))) * toRadians};
+    const double obliquity{(23.439 - (0.0000004 * days)) * toRadians};
+    const double declination{std::asin(std::sin(obliquity) * std::sin(eclipticLongitude))};
+    const double rightAscension{
+        std::atan2(std::cos(obliquity) * std::sin(eclipticLongitude), std::cos(eclipticLongitude))};
+    const double siderealTime{
+        normalize(280.46061837 + (360.98564736629 * days) + static_cast<double>(Kortlinje::location::longitude)) *
+        toRadians};
+    const double hourAngle{siderealTime - rightAscension};
+    const double phi{static_cast<double>(Kortlinje::location::latitude) * toRadians};
+    const double sine{(std::sin(phi) * std::sin(declination)) +
+                      (std::cos(phi) * std::cos(declination) * std::cos(hourAngle))};
+    return static_cast<float>(std::asin(std::clamp(sine, -1.0, 1.0)) * (180.0 / std::numbers::pi));
 }
 
 void DaylightExtension::evaluate()
@@ -108,24 +76,70 @@ void DaylightExtension::evaluate()
     // A manual change made earlier in this loop iteration may not have been transmitted yet; don't overwrite it.
     if (isOverridden())
     {
-        setEnabled(false, false);
+        setEnabled(false);
         return;
     }
-    const float elevation{SolarHandler::elevation(time(nullptr), latitude, longitude)};
-    target = SolarHandler::levelWithHysteresis(elevation, profile, target);
-    DisplayService::applyBrightness(static_cast<DisplayService::Brightness>(target - 1U));
+    const float currentElevation{elevation()};
+    const uint8_t raw{level(currentElevation)};
+    if (target == 0U)
+    {
+        target = raw;
+    }
+    else if (raw > target)
+    {
+        target = std::max(target, level(currentElevation - hysteresis));
+    }
+    else if (raw < target)
+    {
+        target = std::min(target, level(currentElevation + hysteresis));
+    }
+    DisplayService::setBrightness(static_cast<DisplayService::Brightness>(target - 1U), false);
 }
 
-int64_t __time_critical_func(DaylightExtension::onAlarm)(alarm_id_t id, void *user_data)
+/** @brief Whether the display brightness differs from the level this extension last applied. */
+bool DaylightExtension::isOverridden()
 {
-    static_cast<void>(id);
-    static_cast<void>(user_data);
-    tick = true;
-    return static_cast<int64_t>(interval) * 1'000LL;
+    return enabled && target != 0U && static_cast<uint8_t>(DisplayService::getBrightness()) + 1U != target;
+}
+
+/** @brief Brightness level (1–8) for an elevation, interpolated by duty cycle, without hysteresis. */
+uint8_t DaylightExtension::level(float _elevation)
+{
+    if (_elevation <= nightElevation)
+    {
+        return 1U;
+    }
+    if (_elevation >= dayElevation)
+    {
+        return static_cast<uint8_t>(duty.size());
+    }
+    const float fraction{(_elevation - nightElevation) / (dayElevation - nightElevation)};
+    const float targetDuty{static_cast<float>(duty.front()) +
+                           (static_cast<float>(duty.back() - duty.front()) * fraction)};
+    uint8_t best{0U};
+    float bestDistance{std::fabs(static_cast<float>(duty[0U]) - targetDuty)};
+    for (uint8_t idx{1U}; idx < duty.size(); ++idx)
+    {
+        // Strictly less: on a tie the lower level wins.
+        const float distance{std::fabs(static_cast<float>(duty[idx]) - targetDuty)};
+        if (distance < bestDistance)
+        {
+            best = idx;
+            bestDistance = distance;
+        }
+    }
+    return best + 1U;
+}
+
+/** @brief Wraps an angle in degrees into the range [0, 360). */
+double DaylightExtension::normalize(double degrees)
+{
+    const double wrapped{std::fmod(degrees, 360.0)};
+    return wrapped < 0.0 ? wrapped + 360.0 : wrapped;
 }
 
 /**
- * @brief Adds the Home Assistant switch for daylight brightness. Settings are intentionally not exposed.
+ * @brief Adds the Home Assistant switch for daylight brightness.
  *
  * @param discovery JSON document receiving the discovery configuration.
  * @param unique Prefix used to generate unique entity identifiers.
@@ -151,56 +165,25 @@ void DaylightExtension::onHomeAssistant(JsonDocument &discovery, std::string_vie
 }
 
 /**
- * @brief Applies `enabled`, `night_brightness` and `day_brightness`. Rejected fields re-transmit the current state.
+ * @brief Applies `enabled` state updates.
  *
- * @param payload JSON object with any of the accepted keys.
+ * @param payload JSON object containing `enabled`.
  * @param source Origin of the payload (unused).
  */
 void DaylightExtension::onReceive(JsonObjectConst payload, std::string_view source)
 {
     static_cast<void>(source);
-    bool valid{true};
-    uint8_t nightLevel{profile.nightLevel};
-    uint8_t dayLevel{profile.dayLevel};
-    valid &= readLevel(payload, "night_brightness", nightLevel);
-    valid &= readLevel(payload, "day_brightness", dayLevel);
-    if (dayLevel < nightLevel)
-    {
-        nightLevel = profile.nightLevel;
-        dayLevel = profile.dayLevel;
-        valid = false;
-    }
-    bool changed{false};
-    if (nightLevel != profile.nightLevel)
-    {
-        profile.nightLevel = nightLevel;
-        ConfigHandler::set(name, "night_brightness", profile.nightLevel);
-        changed = true;
-    }
-    if (dayLevel != profile.dayLevel)
-    {
-        profile.dayLevel = dayLevel;
-        ConfigHandler::set(name, "day_brightness", profile.dayLevel);
-        changed = true;
-    }
-    if (changed)
-    {
-        pending = true;
-        if (enabled)
-        {
-            // Apply the new levels right away, without hysteresis against the old ones.
-            target = 0U;
-            tick = true;
-        }
-    }
     if (payload["enabled"].is<bool>())
     {
-        setEnabled(payload["enabled"].as<bool>(), true);
+        setEnabled(payload["enabled"].as<bool>());
     }
-    if (!valid)
-    {
-        pending = true;
-    }
+}
+
+bool __time_critical_func(DaylightExtension::onTimer)(repeating_timer_t *rt)
+{
+    static_cast<void>(rt);
+    tick = true;
+    return true;
 }
 
 /**
@@ -215,7 +198,7 @@ void DaylightExtension::onTransmit(JsonObjectConst payload, std::string_view sou
     // Compare the current brightness rather than the payload, which may be a stale queued update.
     if (source == DisplayService::name && isOverridden())
     {
-        setEnabled(false, false);
+        setEnabled(false);
     }
 }
 
@@ -223,10 +206,8 @@ void DaylightExtension::onTransmit(JsonObjectConst payload, std::string_view sou
  * @brief Enables or disables daylight brightness.
  *
  * @param enable New state.
- * @param restore Whether to restore the manual brightness when disabling. False after a manual change, so the
- * user's new value is kept.
  */
-void DaylightExtension::setEnabled(bool enable, bool restore)
+void DaylightExtension::setEnabled(bool enable)
 {
     if (enable == enabled)
     {
@@ -234,25 +215,27 @@ void DaylightExtension::setEnabled(bool enable, bool restore)
     }
     enabled = enable;
     ConfigHandler::set(name, "enabled", enabled);
-    cancelAlarm();
     target = 0U;
-    if (enabled)
-    {
-        tick = true;
-        alarmId = add_alarm_in_ms(interval, &onAlarm, nullptr, true);
-    }
-    else if (restore)
-    {
-        DisplayService::restoreBrightness();
-    }
+    enabled ? startTimer() : stopTimer();
     pending = true;
+}
+
+void DaylightExtension::startTimer()
+{
+    stopTimer();
+    tick = true;
+    add_repeating_timer_us(-static_cast<int64_t>(0b1U << 27U), &onTimer, nullptr, &timer);
+}
+
+void DaylightExtension::stopTimer()
+{
+    cancel_repeating_timer(&timer);
+    tick = false;
 }
 
 void DaylightExtension::transmit()
 {
     JsonDocument doc{};
     doc["enabled"].set(enabled);
-    doc["night_brightness"].set(profile.nightLevel);
-    doc["day_brightness"].set(profile.dayLevel);
     DeviceService::transmit(doc.as<JsonObjectConst>(), name);
 }

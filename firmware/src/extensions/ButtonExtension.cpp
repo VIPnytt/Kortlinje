@@ -32,9 +32,9 @@ void ButtonExtension::begin()
     channel_config_set_write_increment(&config, false);
     channel_config_set_dreq(&config, dreq_num_rp2350::DREQ_ADC);
     channel_config_set_transfer_data_size(&config, dma_channel_transfer_size::DMA_SIZE_16);
-    irq_set_exclusive_handler(irq_num_rp2350::DMA_IRQ_1, &onInterrupt);
-    irq_set_enabled(irq_num_rp2350::DMA_IRQ_1, true);
-    dma_channel_set_irq1_enabled(Button::dma15, true);
+    irq_set_exclusive_handler(irq_num_rp2350::DMA_IRQ_0, &onInterrupt);
+    irq_set_enabled(irq_num_rp2350::DMA_IRQ_0, true);
+    dma_channel_set_irq0_enabled(Button::dma15, true);
     dma_channel_configure(Button::dma15, &config, &raw, &adc_hw->fifo, Button::bursts, true);
     adc_run(true);
 }
@@ -58,7 +58,7 @@ void ButtonExtension::handle()
 
 void __time_critical_func(ButtonExtension::onInterrupt)()
 {
-    dma_channel_acknowledge_irq1(Button::dma15);
+    dma_channel_acknowledge_irq0(Button::dma15);
     Ladder &ladder{*active};
     const ButtonPress _state{ladder.state};
     const uint16_t _raw{raw};
@@ -129,19 +129,19 @@ void ButtonExtension::releaseAdc()
     adc_fifo_setup(true, true, 1U, false, false);
     adc_fifo_drain();
     adc_set_clkdiv(Button::divider);
-    dma_channel_acknowledge_irq1(Button::dma15);
-    irq_clear(irq_num_rp2350::DMA_IRQ_1);
-    irq_set_enabled(irq_num_rp2350::DMA_IRQ_1, true);
+    dma_channel_acknowledge_irq0(Button::dma15);
+    irq_clear(irq_num_rp2350::DMA_IRQ_0);
+    irq_set_enabled(irq_num_rp2350::DMA_IRQ_0, true);
     dma_channel_set_trans_count(Button::dma15, Button::bursts, true);
     adc_run(true);
 }
 
-bool ButtonExtension::tryAcquireAdc()
+bool ButtonExtension::tryAcquireAdc(bool force)
 {
-    irq_set_enabled(irq_num_rp2350::DMA_IRQ_1, false);
-    if (rear.pressed || top.pressed || rear.state != ButtonPress::NONE || top.state != ButtonPress::NONE)
+    irq_set_enabled(irq_num_rp2350::DMA_IRQ_0, false);
+    if (!force && (rear.pressed || top.pressed || rear.state != ButtonPress::NONE || top.state != ButtonPress::NONE))
     {
-        irq_set_enabled(irq_num_rp2350::DMA_IRQ_1, true);
+        irq_set_enabled(irq_num_rp2350::DMA_IRQ_0, true);
         return false;
     }
     adc_run(false);
@@ -150,9 +150,14 @@ bool ButtonExtension::tryAcquireAdc()
         tight_loop_contents();
     }
     dma_channel_abort(Button::dma15);
-    dma_channel_acknowledge_irq1(Button::dma15);
-    irq_clear(irq_num_rp2350::DMA_IRQ_1);
+    dma_channel_acknowledge_irq0(Button::dma15);
+    irq_clear(irq_num_rp2350::DMA_IRQ_0);
     adc_fifo_drain();
+    if (force)
+    {
+        rear.ready = false;
+        top.ready = false;
+    }
     return true;
 }
 

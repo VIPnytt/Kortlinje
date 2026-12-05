@@ -1,6 +1,6 @@
 import { type Component, createEffect, onSettled } from "solid-js";
-import { WebUiSidebar } from "../extensions/WebUi";
 import { DisplayColumns, DisplayRows } from "../services/Display";
+import { WebServerSidebar } from "../services/WebServer";
 
 export const Canvas: Component<{
   interactive?: boolean;
@@ -9,7 +9,7 @@ export const Canvas: Component<{
   onPixel?: (x: number, y: number, lit: boolean) => void;
 }> = (props) => {
   const PixelSize = 2.54;
-  const PixelPitch = 3.3;
+  const PixelPitch = 3.31;
   let canvasRef: HTMLCanvasElement | undefined;
   let divRef: HTMLDivElement | undefined;
   let isDrawing: boolean = false;
@@ -145,7 +145,7 @@ export const Canvas: Component<{
 
   return (
     <div
-      class={`bg-black flex-none inline-block max-h-[calc((100vh-(--spacing(32)))*0.9)] mx-auto p-2.5 relative shrink-0 w-full ${WebUiSidebar() ? "max-w-[calc((100vw-(--spacing(80)))*0.9)]" : "max-w-[90vw]"}`}
+      class={`bg-black flex-none inline-block max-h-[calc((100vh-(--spacing(32)))*0.9)] mx-auto p-2.5 relative shrink-0 w-full ${WebServerSidebar() ? "max-w-[calc((100vw-(--spacing(80)))*0.9)]" : "max-w-[90vw]"}`}
       ref={(div) => {
         divRef = div;
       }}

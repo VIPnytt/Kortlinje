@@ -4,10 +4,10 @@
 #include "fonts/KortlinjeFont.h"
 #include "handlers/BitmapHandler.h"
 #include "services/DisplayService.h"
+#include "services/ModesService.h"
 
 ClockMode::~ClockMode()
 {
-    cancel_repeating_timer(&timer);
     if constexpr (Kortlinje::time::format == 12U)
     {
         DisplayService::setPixel(DisplayService::Symbol::AM, false);
@@ -15,7 +15,7 @@ ClockMode::~ClockMode()
     }
 }
 
-void ClockMode::begin() { add_repeating_timer_us(-1'000'000LL, &onTimer, this, &timer); }
+void ClockMode::begin() { static_cast<void>(ModesService::addTimer(-1'000'000LL, &onTimer)); }
 
 void ClockMode::handle()
 {
@@ -55,8 +55,8 @@ void ClockMode::handle()
     }
 }
 
-bool __time_critical_func(ClockMode::onTimer)(repeating_timer *timer_data)
+bool __time_critical_func(ClockMode::onTimer)(repeating_timer *rt)
 {
-    static_cast<ClockMode *>(timer_data->user_data)->tick = true;
+    static_cast<ClockMode *>(rt->user_data)->tick = true;
     return true;
 }

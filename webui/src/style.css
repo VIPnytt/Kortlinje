@@ -124,7 +124,7 @@
     @apply text-content-alt-light dark:text-content-alt-dark mt-2 text-sm;
   }
 
-  #webui {
+  #webserver {
     @apply h-full w-full m-0 p-0;
   }
 }

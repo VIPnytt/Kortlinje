@@ -1,9 +1,8 @@
 import { mdiWeb } from "@mdi/js";
 import { type Component, createSignal, For } from "solid-js";
-
 import { Icon } from "../components/Icon";
 import { WebSocketWS } from "../extensions/WebSocket";
-import { SidebarSection } from "../extensions/WebUi";
+import { SidebarSection } from "../services/WebServer";
 
 export const name = "Weather";
 

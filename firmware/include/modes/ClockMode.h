@@ -16,13 +16,11 @@ private:
     int hour{24};
     int minute{60};
 
-    repeating_timer timer{};
-
     time_t now{};
 
     tm local{};
 
-    [[nodiscard]] static bool onTimer(repeating_timer *timer_data);
+    [[nodiscard]] static bool onTimer(repeating_timer *rt);
 
 public:
     static constexpr std::string_view name{"Clock"};

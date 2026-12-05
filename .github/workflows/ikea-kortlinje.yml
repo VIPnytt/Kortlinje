@@ -53,6 +53,9 @@ jobs:
           hostname = 'kortlinje'
           name = 'Kortlinje'
           temperature_unit = 'K'
+          [location]
+          latitude = 0.000
+          longitude = 0.000
           [mqtt]
           host = '127.0.0.1'
           password = 'redacted'
@@ -77,9 +80,6 @@ jobs:
           format = 24
           posix = 'UTC0'
           zone = 'Etc/UTC'
-          [weather]
-          latitude = 0.000
-          longitude = 0.000
           [wifi]
           psk = 'redacted'
           ssid = 'redacted'

@@ -1,6 +1,5 @@
 import { mdiBriefcaseVariantOutline } from "@mdi/js";
 import { type Component, Match, Switch } from "solid-js";
-
 import { Icon } from "../components/Icon";
 import {
   Actions as ExtensionAlarmActions,
@@ -44,9 +43,9 @@ import {
   name as ExtensionPlaylistName,
   MainThird as ExtensionPlaylistThird,
 } from "../extensions/Playlist";
-import { SidebarSectionSecondary, WebUiPath } from "../extensions/WebUi";
 import { MainSecondary as DeviceMainSecondary } from "./Device";
 import { name as ExtensionsName } from "./Extensions";
+import { SidebarSectionSecondary, WebServerPath } from "./WebServer";
 
 export const name = "Extensions";
 
@@ -79,44 +78,53 @@ export const SidebarSecondary: Component = () => (
 export const MainThird: Component = () => (
   <Switch fallback={<DeviceMainSecondary />}>
     <Match
-      when={WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionAlarmName.toLowerCase()}`}
+      when={
+        WebServerPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionAlarmName.toLowerCase()}`
+      }
     >
       <ExtensionAlarmThird />
     </Match>
     <Match
       when={
-        WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionDaylightName.toLowerCase()}`
+        WebServerPath() ===
+        `/${ExtensionsName.toLowerCase()}/${ExtensionDaylightName.toLowerCase()}`
       }
     >
       <ExtensionDaylightThird />
     </Match>
     <Match
       when={
-        WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionMessageName.toLowerCase()}`
+        WebServerPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionMessageName.toLowerCase()}`
       }
     >
       <ExtensionMessageThird />
     </Match>
     <Match
-      when={WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionMirrorName.toLowerCase()}`}
+      when={
+        WebServerPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionMirrorName.toLowerCase()}`
+      }
     >
       <ExtensionMirrorThird />
     </Match>
     <Match
-      when={WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionOtaName.toLowerCase()}`}
+      when={
+        WebServerPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionOtaName.toLowerCase()}`
+      }
     >
       <ExtensionOtaThird />
     </Match>
     <Match
       when={
-        WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionPhotocellName.toLowerCase()}`
+        WebServerPath() ===
+        `/${ExtensionsName.toLowerCase()}/${ExtensionPhotocellName.toLowerCase()}`
       }
     >
       <ExtensionPhotocellThird />
     </Match>
     <Match
       when={
-        WebUiPath() === `/${ExtensionsName.toLowerCase()}/${ExtensionPlaylistName.toLowerCase()}`
+        WebServerPath() ===
+        `/${ExtensionsName.toLowerCase()}/${ExtensionPlaylistName.toLowerCase()}`
       }
     >
       <ExtensionPlaylistThird />

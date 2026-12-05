@@ -21,8 +21,6 @@ private:
 
     volatile bool tick{false};
 
-    repeating_timer timer{};
-
     std::array<Star, Display::grid::pixels / (0b1U << 4U)> stars{};
 
     [[nodiscard]] static bool onTimer(repeating_timer *rt);
@@ -31,7 +29,6 @@ public:
     static constexpr std::string_view name{"Stars"};
 
     explicit StarsMode() : ModeModule(name) {};
-    ~StarsMode() override;
 
     void begin() override;
     void handle() override;

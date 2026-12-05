@@ -20,7 +20,6 @@
 
 CountdownMode::~CountdownMode()
 {
-    stopTimer();
     if (beeping)
     {
         AlarmExtension::setBeep(false);
@@ -97,9 +96,10 @@ void CountdownMode::handle()
     {
         startTimer();
     }
-    else
+    else if (timerRunning)
     {
-        stopTimer();
+        ModesService::cancelTimer();
+        timerRunning = false;
     }
 }
 
@@ -174,16 +174,7 @@ void CountdownMode::startTimer()
 {
     if (!timerRunning)
     {
-        timerRunning = add_repeating_timer_us(-1'000'000LL, &onTimer, this, &timer);
-    }
-}
-
-void CountdownMode::stopTimer()
-{
-    if (timerRunning)
-    {
-        cancel_repeating_timer(&timer);
-        timerRunning = false;
+        timerRunning = ModesService::addTimer(-1'000'000LL, &onTimer);
     }
 }
 

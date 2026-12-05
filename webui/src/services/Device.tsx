@@ -4,7 +4,7 @@ import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
 import { DEVICE_NAME } from "../constants/secrets";
 import { VERSION } from "../constants/version";
-import { MainComponent as WebUiMainComponent } from "../extensions/WebUi";
+import { MainComponent as WebServerMainComponent } from "./WebServer";
 
 export const name = "Device";
 
@@ -36,5 +36,5 @@ export const Link: Component = () => (
 );
 
 export const MainSecondary: Component = () => (
-  <WebUiMainComponent icon={mdiClockDigital} title={DEVICE_NAME} />
+  <WebServerMainComponent icon={mdiClockDigital} title={DEVICE_NAME} />
 );

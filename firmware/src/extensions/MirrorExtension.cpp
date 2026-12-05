@@ -41,7 +41,7 @@ void MirrorExtension::handle()
             ++interval;
             render = true;
         }
-        alarmId = add_alarm_in_us(interval, &onAlarm, this, true);
+        add_alarm_in_us(interval, &onAlarm, this, true);
     }
 }
 
@@ -66,12 +66,6 @@ void MirrorExtension::setStream(bool stream)
     }
     else
     {
-        const alarm_id_t _alarmId{alarmId};
-        if (_alarmId > 0)
-        {
-            alarmId = 0;
-            cancel_alarm(_alarmId);
-        }
         udp.close();
         streaming = false;
         tick = false;
@@ -84,7 +78,6 @@ int64_t __time_critical_func(MirrorExtension::onAlarm)(alarm_id_t id, void *user
     static_cast<void>(id);
     auto *self{static_cast<MirrorExtension *>(user_data)};
     self->tick = true;
-    self->alarmId = 0;
     return 0LL;
 }
 

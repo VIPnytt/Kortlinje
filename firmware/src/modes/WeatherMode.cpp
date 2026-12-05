@@ -2,6 +2,7 @@
 
 #include "constants/HomeAssistant.h"
 #include "constants/Kortlinje.h"
+#include "constants/secrets.h"
 #include "extensions/MqttExtension.h"
 #include "fonts/KortlinjeFont.h"
 #include "fonts/SmallFont.h"
@@ -12,24 +13,20 @@
 #include "middlewares/WeatherMiddleware.h"
 #include "services/DeviceService.h"
 #include "services/DisplayService.h"
+#include "services/ModesService.h"
 
 #include <ArduinoJson.h>
 #include <HTTPClient.h>
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <meta>
 #include <string>
 #include <utility>
 #include <vector>
-
-const std::array<WeatherMode::Provider, 3U> WeatherMode::providers{{
-    {"Open-Meteo", urlsOpenMeteo, &WeatherMode::parseOpenMeteo},
-    {"Wttr.in", urlsWttrIn, &WeatherMode::parseWttrIn},
-    {"Yr", urlsYr, &WeatherMode::parseYr},
-}};
 
 WeatherMode::~WeatherMode() { cancelAlarm(); }
 
@@ -92,7 +89,7 @@ void WeatherMode::cancelAlarm()
     if (_alarmId > 0)
     {
         alarmId = 0;
-        cancel_alarm(_alarmId);
+        ModesService::cancelAlarm(_alarmId);
     }
     tick = false;
 }
@@ -121,6 +118,28 @@ void WeatherMode::draw()
         bitmap.draw(marginsX);
         text.draw(Display::grid::maxX - textWidth - marginsX);
     }
+}
+
+consteval std::string WeatherMode::formatCoordinate(float value)
+{
+    const bool negative{value < 0.0F};
+    const double absVal{negative ? -static_cast<double>(value) : static_cast<double>(value)};
+    const uint64_t scaled{static_cast<uint64_t>((absVal * 10'000.0) + 0.5)};
+    std::string out{};
+    if (negative && scaled != 0U)
+    {
+        out.push_back('-');
+    }
+    std::array<char, 16U> buf{};
+    char *const end{std::to_chars(buf.data(), buf.data() + buf.size(), scaled / 10'000U).ptr};
+    out.append(buf.data(), end);
+    out.push_back('.');
+    const uint64_t frac{scaled % 10'000U};
+    out.push_back(static_cast<char>('0' + (frac / 1'000U)));
+    out.push_back(static_cast<char>('0' + ((frac / 100U) % 10U)));
+    out.push_back(static_cast<char>('0' + ((frac / 10U) % 10U)));
+    out.push_back(static_cast<char>('0' + (frac % 10U)));
+    return out;
 }
 
 int WeatherMode::fetch(const char *url, std::vector<char> &body)
@@ -479,7 +498,7 @@ bool WeatherMode::parseYr(std::string_view body, std::optional<Condition> &cond,
         }
         else if constexpr (Kortlinje::device::temperature_unit == "°F")
         {
-            temp = static_cast<int16_t>(lroundf(celsius * 9.0F / 5.0F) + 32L);
+            temp = static_cast<int16_t>(lroundf(celsius * 9.F / 5.F) + 32L);
         }
         else
         {
@@ -490,10 +509,41 @@ bool WeatherMode::parseYr(std::string_view body, std::optional<Condition> &cond,
     return false;
 }
 
+constinit const std::array<WeatherMode::Provider, 3U> WeatherMode::providers{{
+    {"Open-Meteo", urlsOpenMeteo, &WeatherMode::parseOpenMeteo},
+    {"Wttr.in", urlsWttrIn, &WeatherMode::parseWttrIn},
+    {"Yr", urlsYr, &WeatherMode::parseYr},
+}};
+
+constinit const std::array<const char *, 1U> WeatherMode::urlsOpenMeteo{
+    std::define_static_string(std::string{"https://api.open-meteo.com/v1/forecast?latitude="} +
+                              formatCoordinate(Kortlinje::location::latitude) +
+                              "&longitude=" + formatCoordinate(Kortlinje::location::longitude) +
+                              (Kortlinje::device::temperature_unit == "°F"
+                                   ? "&current=temperature_2m,weather_code&temperature_unit=fahrenheit"
+                                   : "&current=temperature_2m,weather_code&temperature_unit=celsius")),
+};
+
+constinit const std::array<const char *, 2U> WeatherMode::urlsWttrIn{
+    std::define_static_string(std::string{"https://wttr.in/"} + formatCoordinate(Kortlinje::location::latitude) + "," +
+                              formatCoordinate(Kortlinje::location::longitude) + "?format=j1"),
+    std::define_static_string(std::string{"https://wttr.in/"} + formatCoordinate(Kortlinje::location::latitude) + "," +
+                              formatCoordinate(Kortlinje::location::longitude) + "?format=j2"),
+};
+
+constinit const std::array<const char *, 2U> WeatherMode::urlsYr{
+    std::define_static_string(std::string{"https://api.met.no/weatherapi/locationforecast/2.0/complete?lat="} +
+                              formatCoordinate(Kortlinje::location::latitude) +
+                              "&lon=" + formatCoordinate(Kortlinje::location::longitude)),
+    std::define_static_string(std::string{"https://api.met.no/weatherapi/nowcast/2.0/complete?lat="} +
+                              formatCoordinate(Kortlinje::location::latitude) +
+                              "&lon=" + formatCoordinate(Kortlinje::location::longitude)),
+};
+
 void WeatherMode::schedule(uint64_t delayUs)
 {
     cancelAlarm();
-    alarmId = add_alarm_in_us(delayUs, &onAlarm, this, true);
+    alarmId = ModesService::addAlarm(delayUs, &onAlarm);
 }
 
 void WeatherMode::setProvider(std::string_view providerName)

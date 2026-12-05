@@ -61,7 +61,7 @@ void ClimateExtension::handle()
         }
         else if constexpr (Kortlinje::device::temperature_unit == "°F")
         {
-            temperature = (static_cast<float>(static_cast<int16_t>(_payload)) * .18F) + 32.0F;
+            temperature = (static_cast<float>(static_cast<int16_t>(_payload)) * .18F) + 32.F;
         }
         else
         {

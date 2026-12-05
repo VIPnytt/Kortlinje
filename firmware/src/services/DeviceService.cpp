@@ -33,11 +33,11 @@ void DeviceService::begin0()
     extensions.begin();
     rp2040.fifo.push(1U);
     release();
-    add_repeating_timer_us(-static_cast<int64_t>(0b1U << 28U), &onTimer, nullptr, &timer);
 }
 
 void DeviceService::begin1()
 {
+    modes.configure();
     display.begin();
     fonts.begin();
     static_cast<void>(rp2040.fifo.pop());
@@ -120,6 +120,14 @@ uint16_t DeviceService::getSamples()
 
 JsonObjectConst DeviceService::getTransmits() { return transmits.as<JsonObjectConst>(); }
 
+int64_t __time_critical_func(DeviceService::onAlarm)(alarm_id_t id, void *user_data)
+{
+    static_cast<void>(id);
+    auto *self{static_cast<DeviceService *>(user_data)};
+    self->sensorsPending = true;
+    return 0LL;
+}
+
 /**
  * @brief Adds Home Assistant discovery definitions for device controls and temperature.
  *
@@ -179,13 +187,6 @@ void DeviceService::onHomeAssistant(JsonDocument &discovery, std::string_view un
     }
 }
 
-bool __time_critical_func(DeviceService::onTimer)(repeating_timer_t *rt)
-{
-    static_cast<void>(rt);
-    sensorsPending = true;
-    return true;
-}
-
 void DeviceService::readSensors()
 {
     if (!ButtonExtension::tryAcquireAdc())
@@ -193,12 +194,36 @@ void DeviceService::readSensors()
         return;
     }
     sensorsPending = false;
-    adc_set_clkdiv(.0F);
+    adc_set_clkdiv(0.F);
     adc_fifo_setup(true, false, 0U, false, false);
     adc_set_temp_sensor_enabled(true);
     adc_select_input(__GPIOCNT - __FIRSTANALOGGPIO);
     const uint16_t sumTemperature{getSamples()};
     adc_set_temp_sensor_enabled(false);
+    voltage = readVsys();
+    ButtonExtension::releaseAdc();
+    const float _temperature{static_cast<float>(sumTemperature) *
+                             (3.3F / static_cast<float>(samples * ((0b1U << ADC_RESOLUTION) - 1U)))};
+    if constexpr (Kortlinje::device::temperature_unit == "°C")
+    {
+        temperature = 27.F - ((_temperature - .706F) * (1.F / .001721F));
+    }
+    else if constexpr (Kortlinje::device::temperature_unit == "°F")
+    {
+        temperature = 80.6F - ((_temperature - .706F) * (1.8F / .001721F));
+    }
+    else
+    {
+        temperature = 300.15F - ((_temperature - .706F) * (1.F / .001721F));
+    }
+    transmit();
+    add_alarm_in_us(0b1ULL << 29U, &onAlarm, this, true);
+}
+
+float DeviceService::readVsys()
+{
+    adc_set_clkdiv(0.F);
+    adc_fifo_setup(true, false, 0U, false, false);
 #ifdef PICO_CYW43_SUPPORTED
     cyw43_thread_enter();
 #endif // PICO_CYW43_SUPPORTED
@@ -208,23 +233,7 @@ void DeviceService::readSensors()
 #ifdef PICO_CYW43_SUPPORTED
     cyw43_thread_exit();
 #endif // PICO_CYW43_SUPPORTED
-    ButtonExtension::releaseAdc();
-    const float _temperature{static_cast<float>(sumTemperature) *
-                             (3.3F / static_cast<float>(samples * ((0b1U << ADC_RESOLUTION) - 1U)))};
-    if constexpr (Kortlinje::device::temperature_unit == "°C")
-    {
-        temperature = 27.0F - ((_temperature - .706F) * (1.0F / .001721F));
-    }
-    else if constexpr (Kortlinje::device::temperature_unit == "°F")
-    {
-        temperature = 80.6F - ((_temperature - .706F) * (1.8F / .001721F));
-    }
-    else
-    {
-        temperature = 300.15F - ((_temperature - .706F) * (1.0F / .001721F));
-    }
-    voltage = static_cast<float>(sumVsys) * (9.9F / static_cast<float>(samples * ((0b1U << ADC_RESOLUTION) - 1U)));
-    transmit();
+    return static_cast<float>(sumVsys) * (9.9F / static_cast<float>(samples * ((0b1U << ADC_RESOLUTION) - 1U)));
 }
 
 void DeviceService::receive(JsonObjectConst payload, std::string_view source, std::string_view destination)

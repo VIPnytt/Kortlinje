@@ -1,12 +1,11 @@
 #include "modes/GrainMode.h"
 
 #include "services/DisplayService.h"
+#include "services/ModesService.h"
 
 #include <api/Common.h>
 
-GrainMode::~GrainMode() { cancel_repeating_timer(&timer); }
-
-void GrainMode::begin() { add_repeating_timer_us(-static_cast<int64_t>(0b1U << 8U), &onTimer, this, &timer); }
+void GrainMode::begin() { static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 8U), &onTimer)); }
 
 void GrainMode::handle()
 {

@@ -2,14 +2,13 @@ import { mdiTarget, mdiTimerSand, mdiTimerSandComplete } from "@mdi/js";
 import Cookies from "js-cookie";
 import { type Component, createSignal } from "solid-js";
 import { Temporal } from "temporal-polyfill-lite";
-
 import { Icon } from "../components/Icon";
 import { Toast } from "../components/Toast";
 import { Tooltip } from "../components/Tooltip";
 import { WebSocketWS } from "../extensions/WebSocket";
-import { SidebarSection } from "../extensions/WebUi";
 import { name as DisplayName, DisplayPower } from "../services/Display";
 import { ModesMode, name as ModesName } from "../services/Modes";
+import { SidebarSection } from "../services/WebServer";
 
 export const name = "Countdown";
 

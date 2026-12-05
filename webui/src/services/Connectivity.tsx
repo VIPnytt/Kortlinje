@@ -14,7 +14,7 @@ import { Icon } from "../components/Icon";
 import { Toast } from "../components/Toast";
 import { Tooltip } from "../components/Tooltip";
 import { WebSocketWS } from "../extensions/WebSocket";
-import { SidebarSectionSecondary, WebUiSidebarSet } from "../extensions/WebUi";
+import { SidebarSectionSecondary, WebServerSidebarSet } from "./WebServer";
 
 export const name = "Connectivity";
 
@@ -55,7 +55,7 @@ export const MainThird: Component = () => {
       JSON.stringify({
         [name]: getCredentialPsk().length
           ? {
-              key: getCredentialPsk(),
+              psk: getCredentialPsk(),
               ssid: getCredentialSsid(),
             }
           : {
@@ -94,11 +94,11 @@ export const MainThird: Component = () => {
                   {(item) => <option value={item.ssid}></option>}
                 </For>
               </datalist>
-              <h3>Encryption key</h3>
+              <h3>Pre-shared key</h3>
               <input
                 class="w-full"
                 autocomplete="current-password"
-                id="key"
+                id="psk"
                 onInput={(e) => setCredentialPsk(e.currentTarget.value)}
                 placeholder={!getCredentialSsid() && getSsid() ? "********" : "Password"}
                 type="password"
@@ -127,10 +127,10 @@ export const MainThird: Component = () => {
 export const SidebarThird: Component = () => {
   const handleSelect = (ssid: string) => {
     if (innerWidth < 800) {
-      WebUiSidebarSet(false);
+      WebServerSidebarSet(false);
     }
     setCredentialSsid(ssid);
-    (document.getElementById("key") as HTMLInputElement).focus();
+    (document.getElementById("psk") as HTMLInputElement).focus();
   };
 
   if (!getScan().length) {

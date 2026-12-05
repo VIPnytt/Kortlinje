@@ -13,7 +13,7 @@ private:
 
     static inline volatile uint32_t payload{0U};
 
-    float temperature{.0F};
+    float temperature{0.F};
 
     void transmit();
 

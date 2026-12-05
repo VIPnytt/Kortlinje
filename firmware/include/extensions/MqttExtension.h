@@ -43,7 +43,6 @@ private:
         std::define_static_string(std::string{topicPrefix} + "availability")};
     static constexpr std::string_view commandTopic{std::define_static_string(std::string{topicPrefix} + "+/set")};
 
-    static constexpr uint16_t keepAliveSeconds{0b1U << 5U};
     static constexpr uint32_t commandTimeoutMs{0b1U << 10U};
 
     static inline bool connected{false};

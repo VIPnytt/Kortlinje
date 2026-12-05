@@ -1,16 +1,15 @@
 #include "modes/SnakeMode.h"
 
 #include "services/DeviceService.h"
+#include "services/ModesService.h"
 
 #include <algorithm>
 #include <array>
 
-SnakeMode::~SnakeMode() { cancel_repeating_timer(&timer); }
-
 void SnakeMode::begin()
 {
     DisplayService::fillFrame(false);
-    add_repeating_timer_us(-static_cast<int64_t>(0b1U << 17U), &onTimer, this, &timer);
+    static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 17U), &onTimer));
 }
 
 void SnakeMode::handle()

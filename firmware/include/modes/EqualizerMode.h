@@ -16,15 +16,12 @@ private:
 
     volatile bool tick{false};
 
-    repeating_timer timer{};
-
     [[nodiscard]] static bool onTimer(repeating_timer *rt);
 
 public:
     static constexpr std::string_view name{"Equalizer"};
 
     explicit EqualizerMode() : ModeModule(name) {};
-    ~EqualizerMode() override;
 
     void begin() override;
     void handle() override;

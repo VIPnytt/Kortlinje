@@ -21,7 +21,7 @@ private:
 
     volatile int64_t interval{static_cast<int64_t>(0b1U << 15U)};
 
-    float stepY{.0F};
+    float stepY{0.F};
     float yDec{static_cast<float>(Display::grid::rows / 2U)};
 
     alarm_id_t alarmId{0};

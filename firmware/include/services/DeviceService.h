@@ -37,6 +37,8 @@ public:
     static void receive(JsonObjectConst payload, std::string_view source, std::string_view destination);
     static void transmit(JsonObjectConst payload, std::string_view source, bool retain = true);
 
+    [[nodiscard]] static float readVsys();
+
     [[nodiscard]] static JsonObjectConst getTransmits();
 
 private:
@@ -49,11 +51,11 @@ private:
 
     static constexpr uint8_t samples{(0b1U << 16U) / (0b1U << ADC_RESOLUTION)};
 
-    static inline volatile bool sensorsPending{false};
+    volatile bool sensorsPending{true};
 
-    float temperature{.0F};
+    float temperature{0.F};
 
-    float voltage{.0F};
+    float voltage{0.F};
 
     std::atomic<bool> alive{false};
 
@@ -85,7 +87,7 @@ private:
     void release();
     void transmit();
 
-    [[nodiscard]] static bool onTimer(repeating_timer_t *rt);
-
     [[nodiscard]] static uint16_t getSamples();
+
+    [[nodiscard]] static int64_t onAlarm(alarm_id_t id, void *user_data);
 };

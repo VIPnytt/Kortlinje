@@ -1,6 +1,6 @@
 # 💡 Kortlinje
 
-**Kortlinje** is an open-source RP2350 firmware mod for the _IKEA Kortlinje_ LED display alarm clock. It turns the stock clock into a Wi-Fi-connected smart display with a local web interface, smart-home integrations, and over two dozen custom display modes—while keeping its core bedside functionality intact.
+**Kortlinje** is an open-source firmware built from the ground up for the _IKEA Kortlinje_ LED display alarm clock. It turns the stock clock into a Wi-Fi-connected smart display with a local web interface, smart-home integrations, and dozens of custom display modes—while keeping its core bedside functionality intact.
 
 ## 📋 Table of Contents
 
@@ -20,11 +20,17 @@
   - 8-step display brightness control
   - Dual-rail power management (USB-C primary with AAA backup)
 - **Web UI**: Responsive browser-based interface with a live display preview, interactive controls, and device settings.
-- **Smart-home integrations**: Native support for Home Assistant, Alexa, and other hubs via MQTT, HTTP REST and BTHome.
+- **Smart-home & local APIs**: Native integration with Home Assistant, Alexa, and BTHome, alongside local APIs for custom scripts and automation hubs.
 
 ## ⚙️ Hardware & Modding
 
-Kortlinje runs on the **RP2350** architecture with Wi-Fi support (such as the _Raspberry Pi Pico 2 W_).
+Kortlinje is engineered around the stock clock's internals rather than adapting a generic firmware:
+
+- **Built from the ground up**: Custom low-level drivers written specifically for the Kortlinje board deliver factory-grade responsiveness and reliability.
+- **No extra circuitry**: Native 5 V-tolerant logic interfaces directly with the display drivers, sensors, buzzer, and buttons; no level shifters or circuit workarounds required.
+- **Every component utilized**: Keeps all stock hardware working natively, including the climate and ambient light sensors and dual-rail AAA battery backup.
+
+To make this possible, Kortlinje targets the **RP2350** architecture with Wi-Fi support (such as the _Raspberry Pi Pico 2 W_).
 
 Modding the clock requires disconnecting the stock MCU and soldering jumper wires to the internal display drivers, button resistor ladders, buzzer, and onboard sensors. See the [Wiki](https://github.com/VIPnytt/Kortlinje/wiki) for step-by-step instructions, pinouts, and wiring diagrams.
 
@@ -36,11 +42,14 @@ This project uses [PlatformIO](https://platformio.org/) for building and uploadi
 
 ### 1. Configuration
 
-Edit [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml) to add your Wi-Fi credentials and local preferences.
+Copy [secrets.template.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml) to `secrets.toml` (auto-created on first build if missing) and add your Wi-Fi credentials and local preferences.
 
 ### 2. Build and Flash
 
-Connect your RP2350 board, then run the **Upload** task in your editor (or `pio run -t upload` from the command line), to compile and flash the firmware.
+Connect your RP2350 board, then run the **Upload** task in your editor (or `pio run -t upload` from the command line) to compile and flash the firmware.
+
+> [!TIP]
+> **Wi-Fi Fallback:** Hold the rear cogwheel button while powering on to start a hotspot and configure Wi-Fi credentials via the Web UI.
 
 ## 🤖 Connectivity & API
 
@@ -48,9 +57,8 @@ Once flashed, Kortlinje integrates directly into your local network and smart-ho
 
 - **Home Assistant**: Native MQTT discovery for automatic setup of device controls and sensor telemetry.
 - **Alexa**: App and voice control for display power and brightness.
-- **BTHome**: Bluetooth advertising of temperature and humidity for mobile apps and smart-home hubs.
-- **Unified API**: Bidirectional control and telemetry over HTTP REST, MQTT, and WebSocket for custom scripts and home automation hubs.
-- **Wi-Fi Fallback**: Hold the rear cogwheel button while powering on to start a hotspot and configure Wi-Fi credentials via the Web UI.
+- **BTHome**: Bluetooth LE advertising of temperature and humidity for mobile apps and smart-home hubs.
+- **Unified API**: Bidirectional control and telemetry over HTTP REST, MQTT, and WebSocket, with Server-Sent Events (SSE) for live state streaming.
 
 ## 🤝 Contributing & Support
 

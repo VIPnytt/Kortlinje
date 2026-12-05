@@ -1,7 +1,6 @@
 import { mdiDelete, mdiPlay, mdiPlaylistPlay, mdiPlus, mdiStop } from "@mdi/js";
 import Cookies from "js-cookie";
 import { type Component, createSignal, For } from "solid-js";
-
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
 import { name as ExtensionsName } from "../services/Extensions";

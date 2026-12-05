@@ -41,10 +41,17 @@
 
 #include <RP2040Support.h>
 #include <array>
+#include <hardware/timer.h>
 #include <memory>
 #include <meta>
+#include <pico/time.h>
 #include <string>
 #include <utility>
+
+void ModesService::configure()
+{
+    alarmPool = alarm_pool_create_on_timer_with_unused_hardware_alarm(alarm_pool_timer_for_timer_num(1U), 0b1U << 2U);
+}
 
 void ModesService::begin()
 {
@@ -63,6 +70,12 @@ void ModesService::begin()
 
 void ModesService::handle()
 {
+    if (resetRequested.load(std::memory_order_acquire))
+    {
+        cancelAlarm();
+        mode.reset();
+        resetRequested.store(false, std::memory_order_release);
+    }
     if (!active || mode == nullptr)
     {
         return;
@@ -79,7 +92,7 @@ void ModesService::handle()
             const SmallFont font{};
             TextHandler(mode->name, font).draw();
             cancelAlarm();
-            alarmId = add_alarm_in_us(0b1ULL << 21U, &onAlarm, nullptr, true);
+            alarmId = alarm_pool_add_alarm_in_us(alarmPool, 0b1ULL << 21U, &onAlarm, this, true);
         }
         else if (scheduled)
         {
@@ -100,16 +113,31 @@ void ModesService::handle()
     busy = false;
 }
 
+alarm_id_t ModesService::addAlarm(uint64_t us, alarm_callback_t callback)
+{
+    return alarm_pool_add_alarm_in_us(alarmPool, us, callback, mode.get(), true);
+}
+
+bool ModesService::addTimer(int64_t delayUs, repeating_timer_callback_t callback)
+{
+    cancelTimer();
+    return alarm_pool_add_repeating_timer_us(alarmPool, delayUs, callback, mode.get(), &timer);
+}
+
 void ModesService::cancelAlarm()
 {
     const alarm_id_t _alarmId{alarmId};
     if (_alarmId > 0)
     {
         alarmId = 0;
-        cancel_alarm(_alarmId);
+        cancelAlarm(_alarmId);
     }
     tick = false;
 }
+
+bool ModesService::cancelAlarm(alarm_id_t id) { return id > 0 && alarm_pool_cancel_alarm(alarmPool, id); }
+
+bool ModesService::cancelTimer() { return cancel_repeating_timer(&timer); }
 
 bool ModesService::getActive() { return active; }
 
@@ -334,22 +362,26 @@ void ModesService::setActive(bool _active)
     }
 }
 
-void ModesService::setMode(std::string_view modeName, bool power, bool splash)
+void ModesService::setMode(std::string_view modeName, bool wake, bool splash)
 {
     if (std::unique_ptr<ModeModule> _mode{getMode(modeName)})
     {
         const bool wasActive{active};
         setActive(false);
-        cancelAlarm();
-        if (mode)
+        if (mode != nullptr || alarmId > 0)
         {
-            mode.reset();
+            resetRequested.store(true, std::memory_order_release);
+            while (resetRequested.load(std::memory_order_acquire))
+            {
+                tight_loop_contents();
+            }
         }
+        cancelTimer();
         mode = std::move(_mode);
         pending = splash;
         scheduled = !splash;
         tick = !splash;
-        if (power)
+        if (wake)
         {
             DisplayService::setPower(true);
         }

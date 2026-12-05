@@ -8,6 +8,7 @@
 #include "pio/photocell.pio.h"
 #include "services/DeviceService.h"
 #include "services/DisplayService.h"
+#include "services/ExtensionsService.h"
 
 #include <ArduinoJson.h>
 #include <hardware/clocks.h>
@@ -44,7 +45,7 @@ void PhotocellExtension::begin()
         pio_sm_config config{photocell_e9_program_get_default_config(Photocell::offsetE9)};
         sm_config_set_jmp_pin(&config, Kortlinje::pin::light_sense);
         sm_config_set_sideset_pins(&config, Kortlinje::pin::light_sense);
-        sm_config_set_clkdiv_int_frac8(&config, static_cast<uint32_t>(F_CPU) / (0b1UL << 21U), 0U);
+        sm_config_set_clkdiv_int_frac8(&config, static_cast<uint32_t>(F_CPU) / (0b1U << 21U), 0U);
         sm_config_set_in_shift(&config, false, true, 32U);
         pio_gpio_init(pio2, Kortlinje::pin::light_sense);
         gpio_disable_pulls(Kortlinje::pin::light_sense);

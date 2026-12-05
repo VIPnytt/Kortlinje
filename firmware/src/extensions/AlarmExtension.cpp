@@ -32,13 +32,13 @@ void AlarmExtension::begin()
     sm_config_set_sideset_pins(&config, Kortlinje::pin::audio_buzzer);
     sm_config_set_out_pins(&config, Kortlinje::pin::audio_buzzer, 1U);
     sm_config_set_out_shift(&config, true, false, 16U);
-    sm_config_set_clkdiv_int_frac8(&config, static_cast<uint32_t>(F_CPU) / (0b1UL << 13U), 0U);
+    sm_config_set_clkdiv_int_frac8(&config, static_cast<uint32_t>(F_CPU) / (0b1U << 13U), 0U);
     pio_gpio_init(pio2, Kortlinje::pin::audio_buzzer);
     gpio_disable_pulls(Kortlinje::pin::audio_buzzer);
     gpio_set_drive_strength(Kortlinje::pin::audio_buzzer, gpio_drive_strength::GPIO_DRIVE_STRENGTH_2MA);
     pio_sm_set_consecutive_pindirs(pio2, Alarm::sm1, Kortlinje::pin::audio_buzzer, 1U, true);
     pio_sm_init(pio2, Alarm::sm1, Alarm::offset, &config);
-    pio_sm_put_blocking(pio2, Alarm::sm1, (0b1UL << 8U) - 1U);
+    pio_sm_put_blocking(pio2, Alarm::sm1, (0b1U << 8U) - 1U);
     pio_sm_exec(pio2, Alarm::sm1, pio_encode_pull(false, false));
     pio_sm_exec(pio2, Alarm::sm1, pio_encode_mov(pio_src_dest::pio_isr, pio_src_dest::pio_osr));
     pio_sm_exec(pio2, Alarm::sm1, pio_encode_set(pio_src_dest::pio_y, 0b1010101U));
@@ -192,10 +192,10 @@ void AlarmExtension::onHomeAssistant(JsonDocument &discovery, std::string_view u
 void AlarmExtension::save()
 {
     const uint32_t blob{
-        static_cast<uint32_t>(alarm1.minute & 0x3FUL) | (static_cast<uint32_t>(alarm1.hour & 0x1FUL) << 6U) |
-        static_cast<uint32_t>(alarm1.armed ? 0b1UL << 11U : 0UL) |
-        (static_cast<uint32_t>(alarm2.minute & 0x3FUL) << 12U) | (static_cast<uint32_t>(alarm2.hour & 0x1FUL) << 18U) |
-        static_cast<uint32_t>(alarm2.armed ? 0b1UL << 23U : 0U)};
+        static_cast<uint32_t>(alarm1.minute & 0x3FU) | (static_cast<uint32_t>(alarm1.hour & 0x1FU) << 6U) |
+        static_cast<uint32_t>(alarm1.armed ? 0b1U << 11U : 0UL) |
+        (static_cast<uint32_t>(alarm2.minute & 0x3FU) << 12U) | (static_cast<uint32_t>(alarm2.hour & 0x1FU) << 18U) |
+        static_cast<uint32_t>(alarm2.armed ? 0b1U << 23U : 0U)};
     const std::array<uint8_t, 3U> data{static_cast<uint8_t>(blob & 0xFFUL),
                                        static_cast<uint8_t>((blob >> 8U) & 0xFFUL),
                                        static_cast<uint8_t>((blob >> 16U) & 0xFFUL)};

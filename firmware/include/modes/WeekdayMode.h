@@ -25,19 +25,16 @@ private:
 
     int weekday{7};
 
-    repeating_timer timer{};
-
     time_t now{};
 
     tm local{};
 
-    [[nodiscard]] static bool onTimer(repeating_timer *timer_data);
+    [[nodiscard]] static bool onTimer(repeating_timer *rt);
 
 public:
     static constexpr std::string_view name{"Weekday"};
 
     explicit WeekdayMode() : ModeModule(name) {};
-    ~WeekdayMode() override;
 
     void begin() override;
     void handle() override;

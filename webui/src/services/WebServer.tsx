@@ -1,32 +1,26 @@
 import { mdiDockLeft, mdiHome, mdiMenu, mdiWindowClose } from "@mdi/js";
 import type { JSX } from "@solidjs/web";
 import { type Component, createEffect, createSignal, Match, onSettled, Switch } from "solid-js";
-
 import { Icon } from "../components/Icon";
 import { ToastProvider } from "../components/Toast";
 import { DEVICE_HOSTNAME } from "../constants/secrets";
+import { Link as BatteryLink } from "../extensions/Battery";
+import { WebSocketmessages, WebSocketState, WebSocketWS } from "../extensions/WebSocket";
 import {
   name as ConnectivityName,
   SidebarSecondaryComponent as ConnectivitySecondarySidebarComponent,
   MainThird as ConnectivityThird,
   SidebarThird as ConnectivityThirdSidebar,
-} from "../services/Connectivity";
-import { Link as DeviceLink, MainSecondary as DeviceMainSecondary } from "../services/Device";
-import {
-  DisplayColumns,
-  DisplayFrameSet,
-  MainSleep as DisplayMainSleep,
-  DisplayPower,
-  DisplayRows,
-  Sidebar as DisplaySidebar,
-} from "../services/Display";
+} from "./Connectivity";
+import { Link as DeviceLink, MainSecondary as DeviceMainSecondary } from "./Device";
+import { MainSleep as DisplayMainSleep, DisplayPower, Sidebar as DisplaySidebar } from "./Display";
 import {
   Footer as ExtensionsFooter,
   name as ExtensionsName,
   SidebarSecondary as ExtensionsSecondarySidebar,
   MainThird as ExtensionsThird,
   SidebarThird as ExtensionsThirdSidebar,
-} from "../services/Extensions";
+} from "./Extensions";
 import {
   Main as ModesMain,
   name as ModesName,
@@ -34,30 +28,21 @@ import {
   Sidebar as ModesSidebar,
   MainThird as ModesThird,
   SidebarThird as ModesThirdSidebar,
-} from "../services/Modes";
-import { WebSocketmessages, WebSocketState, WebSocketWS } from "./WebSocket";
+} from "./Modes";
 
-export const name = "Web UI";
+export const name = "Web server";
 
 const [getHash, setHash] = createSignal<string>(location.hash);
 const [getSidebar, setSidebar] = createSignal<boolean>(true);
 
-export const WebUiSidebar = getSidebar;
-export const WebUiSidebarSet = setSidebar;
+export const WebServerSidebar = getSidebar;
+export const WebServerSidebarSet = setSidebar;
 
 const onChange = () => setHash(location.hash);
 
-export const receiver = (bytes: Uint8Array) => {
-  const pixels = new Array<boolean>(DisplayColumns * DisplayRows);
-  for (let idx = 0; idx < DisplayColumns * DisplayRows; ++idx) {
-    pixels[idx] = ((bytes[idx >> 3] >> (idx & 7)) & 1) === 1;
-  }
-  DisplayFrameSet(pixels);
-};
+export const WebServerPath = () => getHash().replace(/^#/, "") || "/";
 
-export const WebUiPath = () => getHash().replace(/^#/, "") || "/";
-
-export const WebUi: Component = () => {
+export const WebServer: Component = () => {
   createEffect(
     () => !DisplayPower() && !getSidebar(),
     (shouldOpen) => {
@@ -78,7 +63,7 @@ export const WebUi: Component = () => {
         <Switch
           fallback={
             <>
-              {WebUiPath() === "/" ? <Primary /> : <Secondary />}
+              {WebServerPath() === "/" ? <Primary /> : <Secondary />}
               {(DisplayPower() || !getSidebar()) && <Toggle />}
             </>
           }
@@ -115,13 +100,13 @@ const Secondary: Component = () => (
   <Layout
     main={
       <Switch fallback={<DeviceMainSecondary />}>
-        <Match when={WebUiPath().startsWith(`/${ConnectivityName.toLowerCase()}`)}>
+        <Match when={WebServerPath().startsWith(`/${ConnectivityName.toLowerCase()}`)}>
           <ConnectivityThird />
         </Match>
-        <Match when={WebUiPath().startsWith(`/${ExtensionsName.toLowerCase()}`)}>
+        <Match when={WebServerPath().startsWith(`/${ExtensionsName.toLowerCase()}`)}>
           <ExtensionsThird />
         </Match>
-        <Match when={WebUiPath().startsWith(`/${ModesName.toLowerCase()}`)}>
+        <Match when={WebServerPath().startsWith(`/${ModesName.toLowerCase()}`)}>
           <ModesThird />
         </Match>
       </Switch>
@@ -141,13 +126,13 @@ const Secondary: Component = () => (
             </>
           }
         >
-          <Match when={WebUiPath().startsWith(`/${ConnectivityName.toLowerCase()}`)}>
+          <Match when={WebServerPath().startsWith(`/${ConnectivityName.toLowerCase()}`)}>
             <ConnectivityThirdSidebar />
           </Match>
-          <Match when={WebUiPath().startsWith(`/${ExtensionsName.toLowerCase()}`)}>
+          <Match when={WebServerPath().startsWith(`/${ExtensionsName.toLowerCase()}`)}>
             <ExtensionsThirdSidebar />
           </Match>
-          <Match when={WebUiPath().startsWith(`/${ModesName.toLowerCase()}`)}>
+          <Match when={WebServerPath().startsWith(`/${ModesName.toLowerCase()}`)}>
             <ModesThirdSidebar />
           </Match>
         </Switch>
@@ -159,11 +144,11 @@ const Secondary: Component = () => (
 
 const Home: Component = () => (
   <>
-    {WebUiPath() === "/" ? <ExtensionsFooter /> : <Footer />}
+    {WebServerPath() === "/" ? <ExtensionsFooter /> : <Footer />}
     <div class="hr mt-3 mx-0 pt-3">
-      <a class="link" href={`#/${WebUiPath() === "/" ? "menu" : ""}`}>
-        <Icon class="mr-2" path={WebUiPath() === "/" ? mdiMenu : mdiHome} />
-        {WebUiPath() === "/" ? "Menu" : "Home"}
+      <a class="link" href={`#/${WebServerPath() === "/" ? "menu" : ""}`}>
+        <Icon class="mr-2" path={WebServerPath() === "/" ? mdiMenu : mdiHome} />
+        {WebServerPath() === "/" ? "Menu" : "Home"}
       </a>
     </div>
   </>
@@ -172,7 +157,10 @@ const Home: Component = () => (
 const Footer: Component = () => (
   <>
     <div class="hr mb-3 mt-auto" />
-    <DeviceLink />
+    <div class="space-y-3">
+      <BatteryLink />
+      <DeviceLink />
+    </div>
   </>
 );
 

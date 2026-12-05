@@ -9,6 +9,10 @@ class Action:
     list: list[typing.Any]
 
 
+type _Action = Action
+type _ActionCallback = collections.abc.Callable[[list[typing.Any], list[typing.Any], Environment], int | None]
+
+
 class Executor:
     """SCons target action executor."""
 
@@ -80,6 +84,31 @@ class Environment:
         """
         raise NotImplementedError
 
+    def __setitem__(self, key: str, value: typing.Any) -> None:
+        """Assign an environment construction variable by key.
+
+        Parameters:
+            key (str): The construction variable name.
+            value (typing.Any): The value to assign.
+        """
+        raise NotImplementedError
+
+    def Action(
+        self,
+        action: str | _Action | _ActionCallback,
+        cmdstr: str | None = None,
+    ) -> _Action:
+        """Wrap a command string or Python callable in an SCons Action.
+
+        Parameters:
+            action (str | _Action | _ActionCallback): Command or callback receiving ``(target, source, env)``.
+            cmdstr (str | None): Optional summary message displayed when the action runs.
+
+        Returns:
+            _Action: The wrapped SCons Action object.
+        """
+        raise NotImplementedError
+
     def AddBuildMiddleware(
         self,
         callback: (
@@ -98,26 +127,26 @@ class Environment:
     def AddPostAction(
         self,
         target: str | Node | collections.abc.Sequence[str | Node],
-        action: str | Action | collections.abc.Callable[[list[str], list[str], "Environment"], int | None],
+        action: str | _Action | _ActionCallback,
     ) -> None:
         """Register an action to run after the specified build target completes.
 
         Parameters:
             target (str | Node | collections.abc.Sequence[str | Node]): The build target associated with the action.
-            action (collections.abc.Callable[[list[str], list[str], Environment], int | None]): A callback receiving the target name, command arguments, and environment.
+            action (str | _Action | _ActionCallback): A command, SCons Action, or callback receiving the target nodes, source nodes, and environment.
         """
         raise NotImplementedError
 
     def AddPreAction(
         self,
         target: str | Node | collections.abc.Sequence[str | Node],
-        action: str | Action | collections.abc.Callable[[list[str], list[str], "Environment"], int | None],
+        action: str | _Action | _ActionCallback,
     ) -> None:
         """Register an action to run before the specified build target executes.
 
         Parameters:
             target (str | Node | collections.abc.Sequence[str | Node]): The build target associated with the action.
-            action (str | Action | collections.abc.Callable[[list[str], list[str], Environment], int | None]): A command, SCons Action, or callback receiving the target name, command arguments, and environment.
+            action (str | _Action | _ActionCallback): A command, SCons Action, or callback receiving the target nodes, source nodes, and environment.
         """
         raise NotImplementedError
 
@@ -148,6 +177,37 @@ class Environment:
         raise NotImplementedError
 
     def BoardConfig(self) -> BoardConfig:
+        raise NotImplementedError
+
+    def Clone(self, **kwargs: typing.Any) -> "Environment":
+        """Create a shallow copy of the construction environment with optional variable overrides.
+
+        Parameters:
+            **kwargs (typing.Any): Construction variables to override in the cloned environment.
+
+        Returns:
+            Environment: The cloned construction environment.
+        """
+        raise NotImplementedError
+
+    def Command(
+        self,
+        target: str | Node | collections.abc.Sequence[str | Node],
+        source: str | Node | collections.abc.Sequence[str | Node | collections.abc.Sequence[str | Node]],
+        action: str | _Action | _ActionCallback,
+        **kwargs: typing.Any,
+    ) -> list[Node]:
+        """Register a custom build step producing target node(s) from source node(s).
+
+        Parameters:
+            target (str | Node | collections.abc.Sequence[str | Node]): Output file path(s) or node(s).
+            source (str | Node | collections.abc.Sequence): Input file path(s), node(s), or nested builder outputs.
+            action (str | _Action | _ActionCallback): Command, Action, or callback that produces ``target``.
+            **kwargs (typing.Any): Optional construction variable overrides for this command.
+
+        Returns:
+            list[Node]: The created target node(s).
+        """
         raise NotImplementedError
 
     def Depends(
@@ -200,6 +260,18 @@ class Environment:
         """
         raise NotImplementedError
 
+    def get(self, key: str, default: typing.Any = None) -> typing.Any:
+        """Retrieve an environment construction variable, returning a default if absent.
+
+        Parameters:
+            key (str): The construction variable name.
+            default (typing.Any): Value returned when ``key`` is not defined.
+
+        Returns:
+            typing.Any: The variable value or ``default``.
+        """
+        raise NotImplementedError
+
     def GetProjectConfig(self) -> ProjectConfig:
         raise NotImplementedError
 
@@ -207,6 +279,24 @@ class Environment:
         raise NotImplementedError
 
     def IsCleanTarget(self) -> bool:
+        raise NotImplementedError
+
+    def Object(
+        self,
+        target: str | Node | collections.abc.Sequence[str | Node],
+        source: str | Node | collections.abc.Sequence[str | Node] | None = None,
+        **kwargs: typing.Any,
+    ) -> list[Node]:
+        """Compile source file(s) into object file node(s).
+
+        Parameters:
+            target (str | Node | collections.abc.Sequence[str | Node]): Target object path(s) (or source if ``source`` is omitted).
+            source (str | Node | collections.abc.Sequence[str | Node] | None): Source file path(s) to compile.
+            **kwargs (typing.Any): Optional construction variable overrides.
+
+        Returns:
+            list[Node]: The compiled object node(s).
+        """
         raise NotImplementedError
 
     def PioPlatform(self) -> PioPlatform:
@@ -228,16 +318,16 @@ class Environment:
 
     def VerboseAction(
         self,
-        action: collections.abc.Callable[[list[typing.Any], list[typing.Any], "Environment"], typing.Any] | str,
+        action: _ActionCallback | str,
         actstr: str,
-    ) -> typing.Any:
+    ) -> _Action:
         """Wrap an SCons action with a custom summary message when verbose mode is off.
 
         Parameters:
-            action (collections.abc.Callable | str): The callback or shell command to execute.
+            action (_ActionCallback | str): The callback or shell command to execute.
             actstr (str): The status string displayed in the terminal.
 
         Returns:
-            typing.Any: The wrapped SCons Action object.
+            _Action: The wrapped SCons Action object.
         """
         raise NotImplementedError

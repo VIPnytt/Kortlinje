@@ -10,7 +10,7 @@ if typing.TYPE_CHECKING:
 
 
 class Firmware:
-    NAME: typing.Literal["Firmware"] = "Firmware"
+    NAME: typing.Final[str] = "Firmware"
     path: typing.Final[pathlib.Path] = pathlib.Path("firmware")
     project: "Kortlinje"
 
@@ -41,16 +41,25 @@ class Firmware:
         """Generate the C++ configuration header from TOML options."""
         self.project.env.Append(
             BUILD_FLAGS=[
-                "-DARDUINOJSON_ENABLE_ARDUINO_PRINT=0",
-                "-DARDUINOJSON_ENABLE_ARDUINO_STREAM=0",
-                "-DARDUINOJSON_ENABLE_ARDUINO_STRING=0",
-                "-DARDUINOJSON_ENABLE_PROGMEM=0",
-                "-DPIO_FRAMEWORK_ARDUINO_ENABLE_BLUETOOTH=1",
                 "-std=gnu++26",
             ],
             BUILD_UNFLAGS=[
                 "-std=gnu++23",
+                "-std=gnu++29",
                 "-std=gnu++2c",
+                "-std=gnu++2d",
+            ],
+            CPPDEFINES=[
+                ("ARDUINOJSON_ENABLE_ARDUINO_PRINT", 0),
+                ("ARDUINOJSON_ENABLE_ARDUINO_STREAM", 0),
+                ("ARDUINOJSON_ENABLE_ARDUINO_STRING", 0),
+                ("ARDUINOJSON_ENABLE_PROGMEM", 0),
+                ("ARDUINOJSON_USE_DOUBLE", 0),
+                ("PICO_TIME_DEFAULT_ALARM_POOL_MAX_TIMERS", 2**5),
+                "PIO_FRAMEWORK_ARDUINO_ENABLE_BLUETOOTH",
+            ],
+            LINKFLAGS=[
+                "-Wl,--wrap=settimeofday",
             ],
             SRC_BUILD_FLAGS=[
                 "-freflection",

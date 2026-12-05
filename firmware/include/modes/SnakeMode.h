@@ -28,8 +28,6 @@ private:
     size_t length{0U};
     size_t target{0U};
 
-    repeating_timer timer{};
-
     std::array<bool, Display::grid::pixels> occupied{};
 
     std::array<size_t, Display::grid::pixels> snake{};
@@ -59,7 +57,6 @@ public:
     static constexpr std::string_view name{"Snake"};
 
     explicit SnakeMode() : ModeModule(name) {};
-    ~SnakeMode() override;
 
     void begin() override;
     void handle() override;

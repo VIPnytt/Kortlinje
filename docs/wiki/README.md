@@ -25,11 +25,11 @@ display_sclk1 ─────────┐│
 display_sclk2 ─┼─┤ ├   ┤ ├                     3 ┤
                │ ┤ ├   ┤ ├    U6               4 ┼─ BAT+
                │ ┤ ├   ┤ ├   ┌─┐                 │
-               │ ┤ ├   ┤ ├   ┤ ├             VDD ┼─ +5.0 V DC
-               │ ┤ ├   ┤ ├   ┤ ├   Q2  D43   GND ┼─ 0 V DC
+               │ ┤ ├   ┤ ├   ┤ ├             VDD ┼─ 5.0 V DC
+               │ ┤ ├   ┤ ├   ┤ ├   Q2  D43   GND ┼─ GND
                │ ┤ ├   ┤ ├   ┤ ├  ┌─┴─┐┌┴┐    CC ┼─ USB CC
                │ ┤ ├   ┤ ├   ┤ ├  └┬─┬┘└┬┘       │
-               │ └─┘   ┤ ├   ┤ ├     └──┴────────┼─ +4.7 V DC
+               │ └─┘   ┤ ├   ┤ ├     └──┴────────┼─ ≤ 4.7 V DC
                │       ┤ ├   ┤ ├                 │
                ├ K1    ┤ ├   ┤ ├─────────────────┼─ climate_pdm
                ├ K2    ┤ ├   ┤ ├─────────────────┼─ climate_en
@@ -46,9 +46,9 @@ display_sclk3 ─┼───────┐│        R33 ┌─┐│ Q3 ┌�
 
 ```text
 ┌───┐
-│ 1 ┼─ 0 V DC     [white]
+│ 1 ┼─ GND        [white]
 │ 2 ┼─ button_top [red]
-│ 3 ┼─ +3.3 V DC  [black]
+│ 3 ┼─ 3.3 V DC   [black]
 └───┘
 ```
 
@@ -56,9 +56,9 @@ display_sclk3 ─┼───────┐│        R33 ┌─┐│ Q3 ┌�
 
 ```text
 ┌───┐
-│ 1 ┼─ +3.3 V DC   [blue]
+│ 1 ┼─ 3.3 V DC    [blue]
 │ 2 ┼─ button_rear [black]
-│ 3 ┼─ 0 V DC      [red]
+│ 3 ┼─ GND         [red]
 │ 4 ┼─ BAT+        [white]
 └───┘
 ```
@@ -79,8 +79,8 @@ display_sclk3 ─┼───────┐│        R33 ┌─┐│ Q3 ┌�
 
 ```text
 ──────┐
-White ┼─ +5.0 V DC
-Black ┼─ 0 V DC
+White ┼─ 5.0 V DC
+Black ┼─ GND
 Green ┼─ USB CC
 ──────┘
 ```
@@ -89,10 +89,10 @@ Green ┼─ USB CC
 
 ```text
 ┌──────┐
-│ VBUS ├─ +5.0 V DC
-│ VSYS ├─ +4.7 V DC
-│  3V3 ├─ +3.3 V DC
-│  GND ├─ 0 V DC
+│ VBUS ├─ 5.0 V DC
+│ VSYS ├─ ≤ 4.7 V DC
+│  3V3 ├─ 3.3 V DC
+│  GND ├─ GND
 │      │
 │  ADC ├─ button_top
 │  ADC ├─ button_rear
@@ -115,41 +115,52 @@ Green ┼─ USB CC
 
 ### Opening up
 
-The back cover is held in place by 5 screws under the battery cover and two clips on the right side, which can be pried open with a flathead screwdriver or similar tool. Once the clips are released, the back cover can be removed to access the internal components.
+The back cover is held in place by 5 screws under the battery cover and two clips on the right side, which can be pried open with a flathead screwdriver or similar tool. Once the clips are released, lift off the back cover to access the PCB.
 
-It is recommended to desolder the various wiring harnesses from the main PCB to get better access, as there’s a lot of fine pitch soldering to be done.
+Desoldering the wiring harnesses from the main PCB is recommended for better access, as fine-pitch soldering is required. Thin, flexible wire (such as 30 AWG) makes routing inside the tight enclosure much easier.
 
 ### Removing the `U3` chip
 
-The `U3` chip handles display outputs, buzzer output, button inputs, and light input. It is necessary to remove this chip as the RP2350 will be taking over these functions. The `U3` chip can be removed by heating the pins with a soldering iron and gently prying it off the PCB.
+The `U3` chip handles display outputs, buzzer output, button inputs, and light input, and must be removed so the RP2350 can take over these lines.
 
-### Battery backup
+- With hot air:
+  Heat the IC evenly and lift it off with tweezers once the solder flows.
 
-For RP2350 boards with both `VBUS` and `VSYS` pins, offline battery backup is possible. The AAA batteries keep internal time through power cuts and reboots without needing Wi-Fi. Simpler wiring is also possible, but bypasses the battery circuit and the device will need to resync time on every boot.
-
-For simplified wiring without battery backup, these deviations take place:
-
-- Connect 5 V to `VDD`
-- Do not connect 4.7 V to `Q2`/`D43`
-- Skip the `power_sense` wire to `R32`/`R33`
+- With a soldering iron:
+  Because U3 is disposable and its pads are not required for the primary wiring, you can carefully cut the legs flush against the IC body with a sharp hobby blade or fine flush cutters, remove the body, and sweep the loose pin stubs off with an iron. This avoids lifting traces by prying.
 
 ### Wiring
 
-Wire up everything in accordance with diagrams. It’s advised to defer the USB cable, buttons and environmental sensors to the end.
+Wire everything in accordance with the diagrams. Deferring the USB cable, buttons, and environmental sensors to the end keeps the board easier to handle while doing the fine-pitch joints.
+
+#### Alternative wiring points (optional)
+
+If you prefer not to solder directly to the `VK1640` legs or desolder the button harnesses, the following alternatives can be used instead of the primary points in the diagrams:
+
+| Signal                           | Alternative point           | Notes                                                                                                                                                                              |
+| -------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `display_sclk1` / `display_sda1` | `R1` / `R37`                | Series resistors beside `U1`. Solder to the resistor pads directly, or remove the resistors and use the flat left-hand (driver-facing) pads.                                       |
+| `display_sclk2` / `display_sda2` | `R4` / `R12`                | Series resistors beside `U2` (same left-hand driver-facing pads).                                                                                                                  |
+| `display_sclk3` / `display_sda3` | `R77` / `R78`               | Series resistors beside `U4` (same left-hand driver-facing pads).                                                                                                                  |
+| `button_top` & 3.3 V DC          | Cut top harness mid-wire    | Route _red_ (`button_top`) and _black_ (3.3 V) to the RP2350; leave _white_ (`GND`) on the PCB and insulate the PCB-side cut ends.                                                 |
+| `button_rear` & 3.3 V DC         | Cut rear harness mid-wire   | Route _black_ (`button_rear`) and _blue_ (3.3 V) to the RP2350; leave red (`GND`) and _white_ (`BAT+`) on the PCB and insulate the PCB-side cut ends.                              |
+| `audio_buzzer`                   | Cut leg harness `B1` / `B2` | Fallback if `R31` is damaged: connect _red_ (`B2`) to GP and _white_ (`B1`) to `GND`, leaving `B3`–`B5` intact. Bypasses the onboard transistor driver, so output will be quieter. |
+| Any `U3` signal                  | Empty `U3` pads             | Viable if `U3` was lifted cleanly with hot air (1.27 mm SOIC pitch).                                                                                                               |
 
 ## 🔧 Configuration
 
 ### Power and ground
 
-- Connect 5.0 V `VBUS` to `VDD`
-- Connect `VSYS` (after Scchottky diode) to `Q2` (source) and/or `D43` (left side).
+- Connect `GND` to `GND`.
+- Connect 5.0 V (`VBUS`) to `VDD`
+- Connect ≤ 4.7 V (`VSYS`, after Scchottky diode) to `Q2` (source) and/or `D43` (left side).
 
 > [!CAUTION]
 > To prevent backfeeding, ensure only one power source is connected at a time.
 
 ### LED driver clock
 
-Any 5 V tolerant GPIO pin can be used for the `VK1640` `SCLK` clock lines.
+Any GP pin _except ADC pins (not 5 V tolerant)_ can be used for the `VK1640` `SCLK` clock lines.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 
@@ -162,7 +173,7 @@ display_sclk3 = 3
 
 ### LED driver data
 
-Any 5 V tolerant GPIO pin can be used for the `VK1640` `DIN` data lines.
+Any GP pin _except ADC pins (not 5 V tolerant)_ can be used for the `VK1640` `DIN` data lines.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 
@@ -175,7 +186,7 @@ display_sda3 = 6
 
 ### Buzzer
 
-Any GPIO pin can be used for control signals to the buzzer.
+Any GP pin can be used for control signals to the buzzer.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 
@@ -186,7 +197,7 @@ audio_buzzer = 7
 
 ### Environment sensor enable
 
-Any GPIO pin can be used to activate the `U6` chip.
+Any GP pin can be used to activate the `U6` chip.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 
@@ -197,7 +208,7 @@ climate_en = 8
 
 ### Environment sensor data
 
-Any 5 V tolerant GPIO pin can be used to read temperature and humidity data from the `U6` chip.
+Any GP pin _except ADC pins (not 5 V tolerant)_ can be used to read temperature and humidity data from the `U6` chip.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 
@@ -208,7 +219,7 @@ climate_pdm = 9
 
 ### Ambient light sensor
 
-Any 5 V tolerant GPIO pin can be used to detect ambient light presence.
+Any GP pin _except ADC pins (not 4 V tolerant)_ can be used to detect ambient light presence.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 
@@ -223,7 +234,7 @@ light_sense = 10
 
 Used to wake up the RP2350 from sleep when USB power is applied, and to put it back to sleep when switching to battery backup power.
 
-Any 5 V tolerant GPIO pin can be used to detect the presence of USB power.
+Any GP pin _except ADC pins (not 4 V tolerant)_ can be used to detect the presence of USB power.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 
@@ -234,7 +245,7 @@ power_sense = 11
 
 ### Snooze, brightness, cycle and alarm buttons
 
-Any analog input pin can be used to detect button presses.
+Any ADC pin can be used to detect button presses.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 
@@ -245,7 +256,7 @@ button_top = 26
 
 ### Config, alarm, plus and minus buttons
 
-Any analog input pin can be used to detect button presses.
+Any ADC pin can be used to detect button presses.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 
@@ -258,6 +269,8 @@ button_rear = 27
 
 A collection of external links for deeper exploration — provided for reference only and with no formal connection to this project.
 
+- [GitHub: ikea-clock-lab](https://github.com/kobebeefg/ikea-clock-lab/blob/main/tutorial/README.md)
+- [GitHub: KORTLINJE_CustomClock](https://github.com/kurogedelic/KORTLINJE_CustomClock/blob/claude/ledtest-release-prep-0cqapu/README.md)
 - [Hackaday: Another IKEA Product Yields An LED Matrix](https://hackaday.com/2026/10/10/another-ikea-product-yields-an-led-matrix/)
 - [IKEA: KORTLINJE](https://www.ikea.com/se/en/p/kortlinje-alarm-clock-with-hygro-thermometer-red-90620468/)
 - [RevSpace forum: ikea kortlinje klok hacken](https://forum.revspace.nl/t/ikea-kortlinje-klok-hacken/1129)

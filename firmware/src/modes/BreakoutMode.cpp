@@ -2,13 +2,14 @@
 
 #include "fonts/KortlinjeFont.h"
 #include "handlers/TextHandler.h"
+#include "services/ModesService.h"
 
 #include <algorithm>
 #include <api/Common.h>
 #include <cmath>
 #include <numbers>
 
-BreakoutMode::~BreakoutMode() { cancel_alarm(alarmId); }
+BreakoutMode::~BreakoutMode() { ModesService::cancelAlarm(alarmId); }
 
 void BreakoutMode::begin()
 {
@@ -16,7 +17,7 @@ void BreakoutMode::begin()
     DisplayService::fillColumns(Display::grid::columns - 3U, 3U, false);
     DisplayService::drawLineVertical(Display::grid::maxX, paddleY - 1U, paddleY + 1U, true);
     DisplayService::setPixel(x, y, true);
-    alarmId = add_alarm_in_us(static_cast<uint64_t>(interval), &onAlarm, this, true);
+    alarmId = ModesService::addAlarm(static_cast<uint64_t>(interval), &onAlarm);
 }
 
 void BreakoutMode::handle()
@@ -49,8 +50,8 @@ void BreakoutMode::handle()
     {
         stepX = -1;
         stepY = (static_cast<float>(random(101L)) * 1e-2F) -
-                (static_cast<float>(y) * (1.0F / static_cast<float>(Display::grid::maxY)));
-        interval = static_cast<int64_t>(static_cast<float>(0b1U << 16U) * sqrtf(1.0F + (stepY * stepY)));
+                (static_cast<float>(y) * (1.F / static_cast<float>(Display::grid::maxY)));
+        interval = static_cast<int64_t>(static_cast<float>(0b1U << 16U) * sqrtf(1.F + (stepY * stepY)));
     }
     else if (const std::optional<Hit> hit{findHit()}; hit.has_value())
     {
@@ -71,7 +72,7 @@ void BreakoutMode::handle()
         DisplayService::setPixel(x, y, false);
         x = static_cast<uint8_t>(
             std::clamp(static_cast<int>(x) + stepX, 0, static_cast<int>(Display::grid::maxX - 1U)));
-        yDec = std::clamp(yDec + stepY, .0F, static_cast<float>(Display::grid::maxY));
+        yDec = std::clamp(yDec + stepY, 0.F, static_cast<float>(Display::grid::maxY));
         y = static_cast<uint8_t>(std::lroundf(yDec));
         DisplayService::setPixel(x, y, true);
     }
@@ -137,7 +138,7 @@ void BreakoutMode::reflectWalls()
     {
         stepX = 1;
     }
-    if ((y == 0U && stepY < .0F) || (y >= Display::grid::maxY && stepY > .0F))
+    if ((y == 0U && stepY < 0.F) || (y >= Display::grid::maxY && stepY > 0.F))
     {
         stepY = -stepY;
     }

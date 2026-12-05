@@ -76,16 +76,16 @@ void MqttExtension::handle()
                 return;
             }
             lwmqtt_connect_options_t options{};
-            options.keep_alive = keepAliveSeconds;
+            options.keep_alive = 0b1U << 6U;
             options.clean_session = false;
             options.client_id = makeString(Kortlinje::device::hostname);
-            if constexpr (!Kortlinje::mqtt::username.empty())
-            {
-                options.username = makeString(Kortlinje::mqtt::username);
-            }
             if constexpr (!Kortlinje::mqtt::password.empty())
             {
                 options.password = makeString(Kortlinje::mqtt::password);
+            }
+            if constexpr (!Kortlinje::mqtt::username.empty())
+            {
+                options.username = makeString(Kortlinje::mqtt::username);
             }
             lwmqtt_will_t will{};
             will.topic = makeString(availabilityTopic);

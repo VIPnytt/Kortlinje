@@ -22,8 +22,6 @@ private:
 
     volatile bool tick{false};
 
-    repeating_timer timer{};
-
     std::array<Drop, Display::grid::columns / 4U> drops{};
 
     [[nodiscard]] static bool onTimer(repeating_timer *rt);
@@ -32,7 +30,6 @@ public:
     static constexpr std::string_view name{"Rain"};
 
     explicit RainMode() : ModeModule(name) {};
-    ~RainMode() override;
 
     void begin() override;
     void handle() override;

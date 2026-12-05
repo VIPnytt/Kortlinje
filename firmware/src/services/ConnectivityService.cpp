@@ -2,6 +2,7 @@
 
 #include "constants/HomeAssistant.h"
 #include "constants/secrets.h"
+#include "extensions/AlarmExtension.h"
 #include "extensions/AlexaExtension.h"
 #include "extensions/MqttExtension.h"
 #include "handlers/ConfigHandler.h"
@@ -10,11 +11,13 @@
 #include <BluetoothLock.h>
 #include <SimpleMDNS.h>
 #include <WiFi.h>
+#include <WiFiNTP.h>
 #include <btstack.h>
 #include <hardware/gpio.h>
 #include <hardware/watchdog.h>
 #include <meta>
 #include <string>
+#include <sys/time.h>
 #include <time.h>
 #include <utility>
 
@@ -58,7 +61,12 @@ void ConnectivityService::handle()
                 {
                     onRoutable();
                 }
-                transmit();
+                const int32_t _rssi = WiFi.RSSI();
+                if (_rssi != rssi)
+                {
+                    rssi = _rssi;
+                    transmit();
+                }
             }
             else if (routable)
             {
@@ -107,6 +115,11 @@ void ConnectivityService::handle()
     {
         dns.processNextRequest();
     }
+    else if (pendingTime)
+    {
+        pendingTime = false;
+        AlarmExtension::reschedule();
+    }
     else if (pendingAdvertise)
     {
         pendingAdvertise = false;
@@ -149,19 +162,19 @@ void ConnectivityService::advertise(uint8_t humidity, int16_t temperatureC)
  * @brief Saves credentials and either reboots (when in AP mode) or connects in station mode.
  *
  * @param ssid Wi-Fi network name.
- * @param key Wi-Fi network password.
+ * @param psk Wi-Fi network password.
  */
-void ConnectivityService::connect(std::string_view ssid, std::string_view key)
+void ConnectivityService::connect(std::string_view ssid, std::string_view psk)
 {
     const std::string _ssid{ssid};
-    const std::string _key{key};
+    const std::string _psk{psk};
     JsonDocument doc{};
     std::string json{};
     if (ConfigHandler::get(name, "Wi-Fi", json))
     {
         deserializeJson(doc, json);
     }
-    doc[_ssid].set(_key.empty() ? nullptr : _key.c_str());
+    doc[_ssid].set(_psk.empty() ? nullptr : _psk.c_str());
     json.clear();
     serializeJson(doc, json);
     if (ConfigHandler::set(name, "Wi-Fi", json) && dnsRunning)
@@ -172,7 +185,7 @@ void ConnectivityService::connect(std::string_view ssid, std::string_view key)
         rp2040.reboot();
     }
     multi.clearAPList();
-    multi.addAP(_ssid.c_str(), _key.empty() ? nullptr : _key.c_str());
+    multi.addAP(_ssid.c_str(), _psk.empty() ? nullptr : _psk.c_str());
     watchdog_update();
     const bool connected{multi.run(0b1U << 14U) == wl_status_t::WL_CONNECTED && WiFi.localIP().isSet()};
     watchdog_update();
@@ -289,7 +302,7 @@ void ConnectivityService::onReceive(JsonObjectConst payload, std::string_view so
     }
     if (payload["ssid"].is<std::string_view>())
     {
-        pendingPsk = payload["key"].is<std::string_view>() ? payload["key"].as<std::string_view>() : std::string_view{};
+        pendingPsk = payload["psk"].is<std::string_view>() ? payload["psk"].as<std::string_view>() : std::string_view{};
         pendingSsid = payload["ssid"].as<std::string_view>();
         pendingConnect = !pendingSsid.empty();
     }
@@ -337,6 +350,8 @@ void ConnectivityService::onScan(int8_t count)
     }
 }
 
+void ConnectivityService::onTimeOfDay() { pendingTime = true; }
+
 /**
  * @brief Transmits the current Wi-Fi connectivity status and saved network names.
  */
@@ -362,4 +377,19 @@ void ConnectivityService::transmit()
         }
     }
     DeviceService::transmit(doc.as<JsonObjectConst>(), name);
+}
+
+extern "C"
+{
+    int __real_settimeofday(const struct timeval *timeValue, const struct timezone *timeZone);
+
+    int __wrap_settimeofday(const struct timeval *timeValue, const struct timezone *timeZone)
+    {
+        const int result{__real_settimeofday(timeValue, timeZone)};
+        if (result == 0 && timeValue != nullptr)
+        {
+            ConnectivityService::onTimeOfDay();
+        }
+        return result;
+    }
 }

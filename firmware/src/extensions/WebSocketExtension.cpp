@@ -1,18 +1,39 @@
 #include "extensions/WebSocketExtension.h"
 
-#include "extensions/WebUiExtension.h"
 #include "services/DeviceService.h"
+#include "services/WebServerService.h"
 
 #include <string>
 
 void WebSocketExtension::begin()
 {
-    socket.onConnect(&onConnect);
-    socket.onMessage(&onMessage);
-    socket.begin();
+    WebServerService::socket.onConnect(&onConnect);
+    WebServerService::socket.onMessage(&onMessage);
 }
 
-void WebSocketExtension::handle() { socket.handle(); }
+void WebSocketExtension::handle()
+{
+    if (render && pending && WebServerService::socket.hasClients())
+    {
+        pending = false;
+        const auto frame{DisplayService::getFrame()};
+        render = false;
+        if (!WebServerService::socket.binaryAll(frame))
+        {
+            ++interval;
+            render = true;
+        }
+        add_alarm_in_us(interval, &onAlarm, this, true);
+    }
+}
+
+int64_t __time_critical_func(WebSocketExtension::onAlarm)(alarm_id_t id, void *user_data)
+{
+    static_cast<void>(id);
+    auto *self{static_cast<WebSocketExtension *>(user_data)};
+    self->pending = true;
+    return 0LL;
+}
 
 void WebSocketExtension::onConnect(uint8_t clientId)
 {
@@ -20,8 +41,8 @@ void WebSocketExtension::onConnect(uint8_t clientId)
     std::string message{};
     message.reserve(measureJson(transmits));
     serializeJson(transmits, message);
-    static_cast<void>(socket.sendText(clientId, message));
-    WebUiExtension::render = true;
+    static_cast<void>(WebServerService::socket.sendText(clientId, message));
+    render = true;
 }
 
 void WebSocketExtension::onMessage(uint8_t clientId, bool isBinary, std::span<const uint8_t> payload)
@@ -31,7 +52,6 @@ void WebSocketExtension::onMessage(uint8_t clientId, bool isBinary, std::span<co
     {
         return;
     }
-
     JsonDocument doc{};
     if (deserializeJson(doc, payload.data(), payload.size()) == DeserializationError::Code::Ok &&
         doc.is<JsonObjectConst>())
@@ -49,7 +69,7 @@ void WebSocketExtension::onMessage(uint8_t clientId, bool isBinary, std::span<co
 
 void WebSocketExtension::onTransmit(JsonObjectConst payload, std::string_view source)
 {
-    if (socket.count() == 0U)
+    if (!WebServerService::socket.hasClients())
     {
         return;
     }
@@ -58,7 +78,5 @@ void WebSocketExtension::onTransmit(JsonObjectConst payload, std::string_view so
     std::string message{};
     message.reserve(measureJson(doc));
     serializeJson(doc, message);
-    static_cast<void>(socket.textAll(message));
+    static_cast<void>(WebServerService::socket.textAll(message));
 }
-
-WebSocketHandler &WebSocketExtension::server() { return socket; }

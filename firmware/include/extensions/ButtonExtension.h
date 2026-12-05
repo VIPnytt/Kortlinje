@@ -96,5 +96,5 @@ public:
 
     static void releaseAdc();
 
-    [[nodiscard]] static bool tryAcquireAdc();
+    [[nodiscard]] static bool tryAcquireAdc(bool force = false);
 };

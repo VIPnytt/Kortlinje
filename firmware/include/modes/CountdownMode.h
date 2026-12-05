@@ -18,12 +18,9 @@ private:
     uint8_t minutes{0U};
     uint8_t seconds{0U};
 
-    repeating_timer timer{};
-
     static inline volatile std::chrono::system_clock::rep epoch{};
 
     void startTimer();
-    void stopTimer();
     void transmit();
 
     [[nodiscard]] static bool onTimer(repeating_timer *rt);

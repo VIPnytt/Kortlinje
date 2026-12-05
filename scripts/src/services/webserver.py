@@ -13,8 +13,8 @@ if typing.TYPE_CHECKING:
     from ..kortlinje import Kortlinje
 
 
-class WebUi:
-    NAME: typing.Literal["Web UI"] = "Web UI"
+class WebServer:
+    NAME: typing.Final[str] = "Web server"
     path: typing.Final[pathlib.Path] = pathlib.Path("webui")
     project: "Kortlinje"
 
@@ -86,7 +86,7 @@ class WebUi:
         if not installed.is_file() or (lock.is_file() and lock.stat().st_mtime > installed.stat().st_mtime):
             self._npm("ci" if lock.is_file() else "install")
         self._npm("run", "build")
-        webui_obj = self.project.env.File("${BUILD_DIR}/src/extensions/WebUiExtension.cpp.o")
+        webui_obj = self.project.env.File("${BUILD_DIR}/src/services/WebServerService.cpp.o")
         for file in (self.path / "dist").iterdir():
             if file.is_file() and file.suffix != ".gz":
                 compressed = gzip.compress(file.read_bytes(), mtime=0)
@@ -99,17 +99,17 @@ class WebUi:
     def clean() -> None:
         """Remove generated web app files and dependencies from the project."""
         for file in (
-            WebUi.path / "src" / "constants" / "secrets.ts",
-            WebUi.path / "src" / "constants" / "version.ts",
+            WebServer.path / "src" / "constants" / "secrets.ts",
+            WebServer.path / "src" / "constants" / "version.ts",
         ):
             if file.is_file():
                 file.unlink()
                 print(f"Removing {file}")
-        if (dist := WebUi.path / "dist").is_dir():
+        if (dist := WebServer.path / "dist").is_dir():
             for file in dist.iterdir():
                 if file.is_file():
                     file.unlink()
                     print(f"Removing {file}")
-        if (node_modules := WebUi.path / "node_modules").exists():
+        if (node_modules := WebServer.path / "node_modules").exists():
             shutil.rmtree(node_modules, ignore_errors=True)
             print(f"Removing {node_modules}")

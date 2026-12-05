@@ -1,10 +1,9 @@
 #include "modes/ScanMode.h"
 
 #include "services/DisplayService.h"
+#include "services/ModesService.h"
 
-ScanMode::~ScanMode() { cancel_repeating_timer(&timer); }
-
-void ScanMode::begin() { add_repeating_timer_us(-static_cast<int64_t>(0b1U << 16U), &onTimer, this, &timer); }
+void ScanMode::begin() { static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 16U), &onTimer)); }
 
 void ScanMode::handle()
 {

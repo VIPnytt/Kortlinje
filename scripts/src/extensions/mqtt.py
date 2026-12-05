@@ -7,7 +7,7 @@ if typing.TYPE_CHECKING:
 
 
 class Mqtt:
-    NAME: typing.Literal["MQTT"] = "MQTT"
+    NAME: typing.Final[str] = "MQTT"
     project: "Kortlinje"
     auth: str | None
 

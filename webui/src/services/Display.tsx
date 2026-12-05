@@ -4,18 +4,24 @@ import { Canvas } from "../components/Canvas";
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
 import { WebSocketWS } from "../extensions/WebSocket";
-import { SidebarSection } from "../extensions/WebUi";
+import { SidebarSection } from "./WebServer";
 
 export const name = "Display";
 
 export const DisplayColumns = 42;
 export const DisplayRows = 9;
+export const DisplayPixels = DisplayColumns * DisplayRows;
 
 const [getBrightness, setBrightness] = createSignal<number>(0);
 const [getFrame, setFrame] = createSignal<boolean[]>();
 const [getPower, setPower] = createSignal<boolean>(false);
+const [_getSymbolAm, setSymbolAm] = createSignal<boolean>(false);
+const [_getSymbolPm, setSymbolPm] = createSignal<boolean>(false);
+const [_getSymbolAlarm1, setSymbolAlarm1] = createSignal<boolean>(false);
+const [_getSymbolAlarm2, setSymbolAlarm2] = createSignal<boolean>(false);
+const [_getSymbolSnooze, setSymbolSnooze] = createSignal<boolean>(false);
+const [_getSymbolStatus, setSymbolStatus] = createSignal<boolean>(false);
 
-export const DisplayFrameSet = setFrame;
 export const DisplayPower = getPower;
 export const DisplayPowerSet = setPower;
 
@@ -24,10 +30,26 @@ export const receiver = (json: { brightness?: number; power?: boolean }) => {
   json?.power !== undefined && setPower(json.power);
 };
 
+export const receiverBinary = (buffer: ArrayBuffer) => {
+  const bytes = new Uint8Array(buffer);
+  const getBit = (idx: number) => (bytes[idx >> 3] & (1 << (idx & 7))) !== 0;
+  const pixels = new Array<boolean>(DisplayPixels);
+  for (let idx = 0; idx < DisplayPixels; ++idx) {
+    pixels[idx] = getBit(idx);
+  }
+  setFrame(pixels);
+  setSymbolAm(getBit(DisplayPixels));
+  setSymbolPm(getBit(DisplayPixels + 1));
+  setSymbolAlarm1(getBit(DisplayPixels + 2));
+  setSymbolSnooze(getBit(DisplayPixels + 3));
+  setSymbolAlarm2(getBit(DisplayPixels + 4));
+  setSymbolStatus(getBit(DisplayPixels + 5));
+};
+
 export const MainPreview: Component = () => (
   <div class="bg-contrast-light dark:bg-contrast-dark main">
     <div class="shrink-0 snap-center">
-      <Canvas pixels={getFrame() || new Array(DisplayColumns * DisplayRows).fill(false)} />
+      <Canvas pixels={getFrame() || new Array(DisplayPixels).fill(false)} />
     </div>
   </div>
 );

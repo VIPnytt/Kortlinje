@@ -1,10 +1,9 @@
 #include "modes/EqualizerMode.h"
 
 #include "services/DisplayService.h"
+#include "services/ModesService.h"
 
 #include <api/Common.h>
-
-EqualizerMode::~EqualizerMode() { cancel_repeating_timer(&timer); }
 
 void EqualizerMode::begin()
 {
@@ -15,7 +14,7 @@ void EqualizerMode::begin()
     }
     DisplayService::fillColumns(x, Display::grid::columns - x, false);
     bars.fill({Display::grid::maxY, Display::grid::maxY});
-    add_repeating_timer_us(-static_cast<int64_t>(0b1U << 14U), &onTimer, this, &timer);
+    static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 14U), &onTimer));
 }
 
 void EqualizerMode::handle()

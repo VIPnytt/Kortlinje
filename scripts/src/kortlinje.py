@@ -9,13 +9,14 @@ import unicodedata
 from .components.board import Board
 from .components.certificate import Certificate
 from .components.dependency import Dependency
+from .components.location import Location
 from .components.time import Time
 from .config.version import VERSION
 from .extensions.mqtt import Mqtt
 from .extensions.ota import Ota
-from .extensions.webui import WebUi
 from .firmware import Firmware
 from .modes.weather import Weather
+from .services.webserver import WebServer
 
 if typing.TYPE_CHECKING:
     from .components.types import Environment
@@ -27,13 +28,14 @@ class Kortlinje:
     dependency: Dependency
     env: "Environment"
     firmware: Firmware
+    location: Location
     mqtt: Mqtt
     ota: Ota
     targets: list[str]
     time: Time
     toml: dict[str, typing.Any]
     weather: Weather
-    webui: WebUi | None = None
+    webui: WebServer | None = None
 
     def __init__(self, env: "Environment", targets: list[str]) -> None:
         """
@@ -50,12 +52,13 @@ class Kortlinje:
         self.certificate = Certificate(self)
         self.dependency = Dependency(self)
         self.firmware = Firmware(self)
+        self.location = Location(self)
         self.mqtt = Mqtt(self)
         self.ota = Ota(self)
         self.targets = list(targets)
         self.time = Time(self)
         self.weather = Weather(self)
-        self.webui = WebUi(self)
+        self.webui = WebServer(self)
 
     def run(self) -> None:
         """
@@ -93,6 +96,7 @@ class Kortlinje:
         """Configure the enabled OTA, time, and weather components."""
         self.board.configure()
         self.firmware.configure()
+        self.location.configure()
         self.mqtt.configure()
         self.ota.configure()
         self.time.configure()
@@ -115,7 +119,7 @@ class Kortlinje:
         Board.clean()
         Certificate.clean()
         Firmware.clean()
-        WebUi.clean()
+        WebServer.clean()
         for path in (
             "logs",
             "scripts/__pycache__",

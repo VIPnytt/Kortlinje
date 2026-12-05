@@ -31,19 +31,16 @@ private:
     int day{0};
     int month{12};
 
-    repeating_timer timer{};
-
     time_t now{};
 
     tm local{};
 
-    [[nodiscard]] static bool onTimer(repeating_timer *timer_data);
+    [[nodiscard]] static bool onTimer(repeating_timer *rt);
 
 public:
     static constexpr std::string_view name{"Date"};
 
     explicit DateMode() : ModeModule(name) {};
-    ~DateMode() override;
 
     void begin() override;
     void handle() override;

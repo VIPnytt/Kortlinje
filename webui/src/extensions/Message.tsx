@@ -1,7 +1,6 @@
 import { mdiMessageTextOutline, mdiSend } from "@mdi/js";
 import Cookies from "js-cookie";
 import { type Component, createSignal, For } from "solid-js";
-
 import { Icon } from "../components/Icon";
 import { Toast } from "../components/Toast";
 import { Tooltip } from "../components/Tooltip";

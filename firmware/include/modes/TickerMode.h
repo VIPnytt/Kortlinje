@@ -20,8 +20,6 @@ private:
 
     uint16_t step{0U};
 
-    repeating_timer timer{};
-
     static inline std::string message{Kortlinje::device::name};
 
     std::unique_ptr<const FontModule> font{};
@@ -37,7 +35,6 @@ public:
     static constexpr std::string_view name{"Ticker"};
 
     explicit TickerMode() : ModeModule(name) {};
-    ~TickerMode() override;
 
     void begin() override;
     void handle() override;

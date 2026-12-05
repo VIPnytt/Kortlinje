@@ -21,7 +21,7 @@ export const Actions: Component = () => (
         Temperature
       </div>
       <div class="text-content-alt-light dark:text-content-alt-dark flex-none">
-        {getTemperature()} {DEVICE_TEMPERATURE_UNIT}
+        {getTemperature()?.toFixed(1)} {DEVICE_TEMPERATURE_UNIT}
       </div>
     </div>
     <div class="link">

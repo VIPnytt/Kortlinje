@@ -1,10 +1,9 @@
 #include "modes/LinesMode.h"
 
 #include "services/DisplayService.h"
+#include "services/ModesService.h"
 
-LinesMode::~LinesMode() { cancel_repeating_timer(&timer); }
-
-void LinesMode::begin() { add_repeating_timer_us(-static_cast<int64_t>(0b1U << 18U), &onTimer, this, &timer); }
+void LinesMode::begin() { static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 18U), &onTimer)); }
 
 /**
  * @brief Advances the line animation when its update interval has elapsed.

@@ -1,6 +1,5 @@
 import { mdiProgressUpload } from "@mdi/js";
 import type { Component } from "solid-js";
-
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
 import { ARDUINO_VARIANT } from "../constants/secrets";

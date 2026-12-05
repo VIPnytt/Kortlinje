@@ -13,15 +13,12 @@ private:
 
     uint8_t x{0U};
 
-    repeating_timer timer{};
-
     [[nodiscard]] static bool onTimer(repeating_timer *rt);
 
 public:
     static constexpr std::string_view name{"Scan"};
 
     explicit ScanMode() : ModeModule(name) {};
-    ~ScanMode() override;
 
     void begin() override;
     void handle() override;

@@ -8,15 +8,14 @@ import {
   mdiUpload,
 } from "@mdi/js";
 import { type Component, createSignal } from "solid-js";
-
 import { Canvas } from "../components/Canvas";
 import { csvExport, fileImport } from "../components/File";
 import { Icon } from "../components/Icon";
 import { Toast } from "../components/Toast";
 import { Tooltip } from "../components/Tooltip";
 import { WebSocketWS } from "../extensions/WebSocket";
-import { SidebarSection } from "../extensions/WebUi";
 import { DisplayColumns, DisplayRows } from "../services/Display";
+import { SidebarSection } from "../services/WebServer";
 
 export const name = "Draw";
 

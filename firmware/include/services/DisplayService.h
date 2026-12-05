@@ -66,9 +66,7 @@ public:
     static void invertFrame();
     static void onHomeAssistant(JsonDocument &discovery, std::string_view unique);
     static void onReceive(JsonObjectConst payload, std::string_view source);
-    static void applyBrightness(Brightness _brightness);
-    static void restoreBrightness();
-    static void setBrightness(Brightness _brightness);
+    static void setBrightness(Brightness _brightness, bool wake = true);
     static void setFrame(std::span<const uint8_t, Display::grid::bytes> _frame);
     static void setPixel(uint8_t x, uint8_t y, bool lit);
     static void setPixel(size_t idx, bool lit);
@@ -122,6 +120,5 @@ private:
     static inline Brightness manualBrightness{Brightness::DUTY14};
 
     static void fillBits(size_t offset, size_t count, bool lit);
-    static void sendBrightness();
     static void setBit(size_t idx, bool lit);
 };

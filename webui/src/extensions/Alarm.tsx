@@ -9,7 +9,6 @@ import {
 } from "@mdi/js";
 import { type Component, createSignal } from "solid-js";
 import { Temporal } from "temporal-polyfill-lite";
-
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
 import { name as ExtensionsName } from "../services/Extensions";

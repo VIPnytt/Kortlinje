@@ -2,11 +2,10 @@
 
 #include "handlers/ConfigHandler.h"
 #include "services/DeviceService.h"
+#include "services/ModesService.h"
 
 #include <algorithm>
 #include <string>
-
-AnimationMode::~AnimationMode() { stopTimer(); }
 
 void AnimationMode::begin()
 {
@@ -105,7 +104,7 @@ void AnimationMode::startTimer()
 {
     if (!timerRunning && !frames.empty())
     {
-        timerRunning = add_repeating_timer_us(-interval, &onTimer, this, &timer);
+        timerRunning = ModesService::addTimer(-interval, &onTimer);
     }
 }
 
@@ -113,7 +112,7 @@ void AnimationMode::stopTimer()
 {
     if (timerRunning)
     {
-        cancel_repeating_timer(&timer);
+        ModesService::cancelTimer();
         timerRunning = false;
         tick = false;
     }

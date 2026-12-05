@@ -1,11 +1,11 @@
 #include "modes/RainMode.h"
 
+#include "services/ModesService.h"
+
 #include <algorithm>
 #include <api/Common.h>
 
-RainMode::~RainMode() { cancel_repeating_timer(&timer); }
-
-void RainMode::begin() { add_repeating_timer_us(-static_cast<int64_t>(0b1U << 14U), &onTimer, this, &timer); }
+void RainMode::begin() { static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 14U), &onTimer)); }
 
 /**
  * @brief Advances each raindrop at its own constant speed as its tick counter elapses.

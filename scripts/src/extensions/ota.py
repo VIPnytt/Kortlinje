@@ -6,7 +6,7 @@ if typing.TYPE_CHECKING:
 
 
 class Ota:
-    NAME: typing.Literal["OTA"] = "OTA"
+    NAME: typing.Final[str] = "OTA"
     project: "Kortlinje"
     auth: str | None
 

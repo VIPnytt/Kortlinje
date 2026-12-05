@@ -21,15 +21,12 @@ private:
 
     std::array<Leaf, Display::grid::pixels / 20U> leaves{};
 
-    repeating_timer timer{};
-
     [[nodiscard]] static bool onTimer(repeating_timer *rt);
 
 public:
     static constexpr std::string_view name{"Leaf fall"};
 
     explicit LeafFallMode() : ModeModule(name) {};
-    ~LeafFallMode() override;
 
     void begin() override;
     void handle() override;

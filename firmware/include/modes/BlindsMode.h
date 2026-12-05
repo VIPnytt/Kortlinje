@@ -17,15 +17,12 @@ private:
 
     uint8_t modulo{moduloMax};
 
-    repeating_timer timer{};
-
     [[nodiscard]] static bool onTimer(repeating_timer *rt);
 
 public:
     static constexpr std::string_view name{"Blinds"};
 
     explicit BlindsMode() : ModeModule(name) {};
-    ~BlindsMode() override;
 
     void begin() override;
     void handle() override;

@@ -10,22 +10,16 @@
 class FireworkMode final : public ModeModule
 {
 private:
-    volatile bool tick{false};
+    volatile bool tick{true};
 
-    uint8_t maxRadius{1U};
+    uint8_t maxRadius{0U};
     uint8_t radius{0U};
-    uint8_t rocketX{0U};
+    uint8_t rocketX{Display::grid::columns / 2U};
     uint8_t rocketY{Display::grid::rows};
-    uint8_t stage{0U};
 
     alarm_id_t alarmId{0};
 
-    void pad();
-    void launching();
-    void exploding();
-
-    void startAlarm(uint64_t delayUs);
-    void stopAlarm();
+    void addAlarm(uint64_t delayUs);
 
     [[nodiscard]] static int64_t onAlarm(alarm_id_t id, void *user_data);
 
@@ -35,6 +29,5 @@ public:
     explicit FireworkMode() : ModeModule(name) {};
     ~FireworkMode() override;
 
-    void begin() override;
     void handle() override;
 };

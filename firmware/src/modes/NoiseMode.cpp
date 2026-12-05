@@ -1,13 +1,13 @@
 #include "modes/NoiseMode.h"
 
-#include <api/Common.h>
+#include "services/ModesService.h"
 
-NoiseMode::~NoiseMode() { cancel_repeating_timer(&timer); }
+#include <api/Common.h>
 
 void NoiseMode::begin()
 {
     it = dots.begin();
-    add_repeating_timer_us(-static_cast<int64_t>(0b1U << 12U), &onTimer, this, &timer);
+    static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 12U), &onTimer));
 }
 
 /**

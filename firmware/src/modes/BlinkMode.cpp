@@ -1,10 +1,9 @@
 #include "modes/BlinkMode.h"
 
 #include "services/DisplayService.h"
+#include "services/ModesService.h"
 
-BlinkMode::~BlinkMode() { cancel_repeating_timer(&timer); }
-
-void BlinkMode::begin() { add_repeating_timer_us(-static_cast<int64_t>(0b1U << 20U), &onTimer, this, &timer); }
+void BlinkMode::begin() { static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 20U), &onTimer)); }
 
 /**
  * @brief Toggles the display state between all pixels lit and unlit on each timer tick.

@@ -1,13 +1,13 @@
 #include "modes/StarsMode.h"
 
-#include <api/Common.h>
+#include "services/ModesService.h"
 
-StarsMode::~StarsMode() { cancel_repeating_timer(&timer); }
+#include <api/Common.h>
 
 void StarsMode::begin()
 {
     DisplayService::fillFrame(false);
-    add_repeating_timer_us(-static_cast<int64_t>(0b1U << 17U), &onTimer, this, &timer);
+    static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 17U), &onTimer));
 }
 
 /**

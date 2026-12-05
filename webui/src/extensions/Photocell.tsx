@@ -1,6 +1,5 @@
 import { mdiBrightness6, mdiBrightnessAuto, mdiThemeLightDark } from "@mdi/js";
 import { type Component, createSignal } from "solid-js";
-
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
 import { name as ExtensionsName } from "../services/Extensions";

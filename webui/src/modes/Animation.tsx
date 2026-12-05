@@ -15,19 +15,18 @@ import {
   mdiUpload,
 } from "@mdi/js";
 import { type Component, createEffect, createSignal, For, Show } from "solid-js";
-
 import { Canvas } from "../components/Canvas";
 import { csvExport, fileImport } from "../components/File";
 import { Icon } from "../components/Icon";
 import { Toast } from "../components/Toast";
 import { Tooltip } from "../components/Tooltip";
 import { WebSocketWS } from "../extensions/WebSocket";
+import { DisplayColumns, DisplayRows } from "../services/Display";
 import {
   SidebarSection,
-  MainComponent as WebUiMainComponent,
-  WebUiSidebar,
-} from "../extensions/WebUi";
-import { DisplayColumns, DisplayRows } from "../services/Display";
+  MainComponent as WebServerMainComponent,
+  WebServerSidebar,
+} from "../services/WebServer";
 
 export const name = "Animation";
 
@@ -353,7 +352,7 @@ export const Main: Component = () => {
   return (
     <Show
       fallback={
-        <WebUiMainComponent
+        <WebServerMainComponent
           icon={mdiAnimationPlay}
           title={name}
           text="Add a few frames to get started"
@@ -376,7 +375,7 @@ export const Main: Component = () => {
             <For each={getFramesDraft()}>
               {([getFrame, setFrame], index) => (
                 <div
-                  class={`snap-center max-h-[calc(100vh-(--spacing(32)))] shrink-0 ${WebUiSidebar() ? "max-w-[calc((100vw-(--spacing(80)))*0.8)]" : "max-w-[80vw]"}`}
+                  class={`snap-center max-h-[calc(100vh-(--spacing(32)))] shrink-0 ${WebServerSidebar() ? "max-w-[calc((100vw-(--spacing(80)))*0.8)]" : "max-w-[80vw]"}`}
                 >
                   <header class="flex justify-between items-center mb-4">
                     <div class="flex gap-3">

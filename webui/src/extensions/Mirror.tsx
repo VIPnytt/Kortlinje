@@ -1,6 +1,5 @@
 import { mdiBroadcast, mdiBroadcastOff, mdiMirrorRectangle } from "@mdi/js";
 import { type Component, createSignal } from "solid-js";
-
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
 import { name as StreamName } from "../modes/Stream";

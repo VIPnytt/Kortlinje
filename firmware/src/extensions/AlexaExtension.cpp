@@ -127,7 +127,8 @@ void AlexaExtension::onGetLights()
  */
 void AlexaExtension::onMdns()
 {
-    upnp.listenMulticast(IPAddress(239U, 255U, 255U, 250U), 1'900U);
+    static constexpr ip_addr_t addr IPADDR4_INIT_BYTES(239U, 255U, 255U, 250U);
+    upnp.listenMulticast(&addr, 1'900U);
     if (const hMDNSService service{MDNS.addService("hue", "tcp", 80U)})
     {
         const uint64_t _mac{mac()};
@@ -143,8 +144,7 @@ void AlexaExtension::onMdns()
  */
 void AlexaExtension::onPutState()
 {
-    WebServer &http{WebServerService::http};
-    const String &body{http.arg("plain")};
+    const String &body{WebServerService::http.arg("plain")};
     JsonDocument doc{};
     if (deserializeJson(doc, body.c_str(), body.length()) == DeserializationError::Code::Ok)
     {
@@ -167,7 +167,7 @@ void AlexaExtension::onPutState()
     }
     const std::string_view reply{DisplayService::getPower() ? R"([{"success":{"/lights/1/state/on":true}}])"
                                                             : R"([{"success":{"/lights/1/state/on":false}}])"};
-    http.send_P(t_http_codes::HTTP_CODE_OK, "application/json", reply.data(), reply.size());
+    WebServerService::http.send_P(t_http_codes::HTTP_CODE_OK, "application/json", reply.data(), reply.size());
 }
 
 /**

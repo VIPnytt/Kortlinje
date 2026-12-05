@@ -1,17 +1,29 @@
 #include "extensions/BatteryExtension.h"
 
+#include "constants/HomeAssistant.h"
 #include "constants/board.h"
 #include "constants/secrets.h"
 #include "extensions/AlarmExtension.h"
+#include "extensions/ButtonExtension.h"
+#include "extensions/MqttExtension.h"
 #include "pio/battery.pio.h"
+#include "services/ConnectivityService.h"
+#include "services/DeviceService.h"
 #include "services/DisplayService.h"
 
+#include <ArduinoJson.h>
 #include <LowPower.h>
 #include <WiFi.h>
+#include <WiFiNTP.h>
 #include <hardware/gpio.h>
 #include <hardware/irq.h>
 #include <hardware/pio.h>
+#include <hardware/powman.h>
 #include <hardware/watchdog.h>
+#include <meta>
+#include <pico/aon_timer.h>
+#include <string>
+#include <sys/time.h>
 
 namespace Battery
 {
@@ -37,7 +49,7 @@ void BatteryExtension::begin()
         sm_config_set_sideset_pins(&config, Kortlinje::pin::power_sense);
         sm_config_set_in_pins(&config, Kortlinje::pin::power_sense);
         sm_config_set_jmp_pin(&config, Kortlinje::pin::power_sense);
-        sm_config_set_clkdiv_int_frac8(&config, static_cast<uint32_t>(F_CPU) / (0b1UL << 17U), 0U);
+        sm_config_set_clkdiv_int_frac8(&config, static_cast<uint32_t>(F_CPU) / (0b1U << 17U), 0U);
         pio_gpio_init(pio1, Kortlinje::pin::power_sense);
         gpio_disable_pulls(Kortlinje::pin::power_sense);
         gpio_set_drive_strength(Kortlinje::pin::power_sense, gpio_drive_strength::GPIO_DRIVE_STRENGTH_2MA);
@@ -65,6 +77,25 @@ void BatteryExtension::handle()
     }
 }
 
+void BatteryExtension::onHomeAssistant(JsonDocument &discovery, std::string_view unique)
+{
+    constexpr std::string_view id{std::define_static_string(std::string{name} + "_voltage")};
+    JsonObject component{discovery[HomeAssistant::Abbreviations::components][id].to<JsonObject>()};
+    component[HomeAssistant::Abbreviations::device_class].set("voltage");
+    component[HomeAssistant::Abbreviations::entity_category].set("diagnostic");
+    component[HomeAssistant::Abbreviations::enabled_by_default].set(false);
+    component[HomeAssistant::Abbreviations::icon].set("mdi:battery");
+    component[HomeAssistant::Abbreviations::name].set("Battery voltage");
+    component[HomeAssistant::Abbreviations::platform].set("sensor");
+    component[HomeAssistant::Abbreviations::state_class].set("measurement");
+    component[HomeAssistant::Abbreviations::state_topic].set(
+        std::define_static_string(std::string{MqttExtension::topicPrefix} + name));
+    component[HomeAssistant::Abbreviations::suggested_display_precision].set(2U);
+    component[HomeAssistant::Abbreviations::unique_id].set(std::string{unique} + id);
+    component[HomeAssistant::Abbreviations::unit_of_measurement].set("V");
+    component[HomeAssistant::Abbreviations::value_template].set("{{value_json.voltage}}");
+}
+
 void __time_critical_func(BatteryExtension::onIrq)()
 {
     if constexpr (Kortlinje::board::type == "RP2350" && Kortlinje::board::revision <= 0xA2U)
@@ -85,7 +116,8 @@ void BatteryExtension::onInterrupt()
 void BatteryExtension::sleep()
 {
     DisplayService::setPower(false);
-    Serial.flush();
+    static_cast<void>(ButtonExtension::tryAcquireAdc(true));
+    voltage = DeviceService::readVsys();
     WiFi.powerOff();
     if constexpr (Kortlinje::board::type == "RP2350" && Kortlinje::board::revision <= 0xA2U)
     {
@@ -98,12 +130,21 @@ void BatteryExtension::sleep()
     {
         detachInterrupt(static_cast<pin_size_t>(Kortlinje::pin::power_sense));
     }
+    powman_timer_set_1khz_tick_source_lposc();
+    aon_timer_start_with_timeofday();
     pending = false;
     watchdog_disable();
     LowPower.dormantUntilPin(static_cast<pin_size_t>(Kortlinje::pin::power_sense), PinStatus::RISING);
     watchdog_enable(16'777U, true);
-    WiFi.powerOn();
-    watchdog_update();
+    timespec wakeTime{};
+    if (aon_timer_get_time(&wakeTime))
+    {
+        timeval restoredTime{};
+        restoredTime.tv_sec = wakeTime.tv_sec;
+        restoredTime.tv_usec = wakeTime.tv_nsec / 1'000L;
+        settimeofday(&restoredTime, nullptr);
+    }
+    aon_timer_stop();
     if constexpr (Kortlinje::board::type == "RP2350" && Kortlinje::board::revision <= 0xA2U)
     {
         pio_interrupt_clear(pio1, Battery::irq0);
@@ -118,6 +159,16 @@ void BatteryExtension::sleep()
     {
         attachInterrupt(static_cast<pin_size_t>(Kortlinje::pin::power_sense), &onInterrupt, PinStatus::FALLING);
     }
+    WiFi.powerOn(false);
+    ConnectivityService::onTimeOfDay();
+    ButtonExtension::releaseAdc();
     DisplayService::setPower(true);
-    AlarmExtension::reschedule();
+    transmit();
+}
+
+void BatteryExtension::transmit() const
+{
+    JsonDocument doc{};
+    doc["voltage"].set(voltage);
+    DeviceService::transmit(doc.as<JsonObjectConst>(), name);
 }

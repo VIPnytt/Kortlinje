@@ -21,8 +21,6 @@ private:
 
     int64_t interval{static_cast<int64_t>(0b1U << 29U)};
 
-    repeating_timer timer{};
-
     std::vector<std::array<uint8_t, Display::grid::bytes>> frames{};
 
     void setFrame(uint8_t _index, std::span<const uint8_t> frame);
@@ -40,7 +38,6 @@ public:
     static constexpr std::string_view name{"Animation"};
 
     explicit AnimationMode() : ModeModule(name) {};
-    ~AnimationMode() override;
 
     void begin() override;
     void handle() override;

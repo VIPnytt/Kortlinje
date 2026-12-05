@@ -1,5 +1,6 @@
 #pragma once
 
+#include "handlers/WebSocketHandler.h"
 #include "modules/ServiceModule.h"
 
 #include <WebServer.h>
@@ -33,9 +34,19 @@ public:
 
     static inline WebServer http{80U};
 
+    static inline WebSocketHandler socket{81U};
+
     void begin();
     void handle();
 
 private:
+    static void onGetCss();
+    static void onGetJavascript();
+    static void onGetSvg();
+    static void onHtml();
+    static void onGetRest();
     static void onNotFound();
+    static void onPatchRest();
+    static void serveAsset(std::span<const char> content, const char *mimeType, const std::array<char, 11U> &etag,
+                           bool corsHead = false);
 };

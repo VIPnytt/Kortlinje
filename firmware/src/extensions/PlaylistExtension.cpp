@@ -55,7 +55,7 @@ void PlaylistExtension::advance()
     }
     if (!DisplayService::getPower())
     {
-        armTimer(0b1UL << 22U);
+        armTimer(0b1ULL << 22U);
         return;
     }
     if (step >= schedule.size())

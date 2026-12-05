@@ -3,6 +3,7 @@
 #include "modules/ModeModule.h"
 #include "modules/ServiceModule.h"
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <pico/time.h>
@@ -17,9 +18,12 @@ public:
 
     explicit ModesService() : ServiceModule(name) {};
 
+    void configure();
     void begin();
     void handle();
 
+    static bool cancelAlarm(alarm_id_t id);
+    static bool cancelTimer();
     static void onHomeAssistant(JsonDocument &discovery, std::string_view unique);
     static void onReceive(JsonObjectConst payload, std::string_view source);
     static void setActive(bool _active);
@@ -27,11 +31,14 @@ public:
     static void setModeNext();
     static void setModePrevious();
 
+    [[nodiscard]] static bool addTimer(int64_t delayUs, repeating_timer_callback_t callback);
     [[nodiscard]] static bool getActive();
 
-    [[nodiscard]] static std::span<const std::string_view> getCollection();
+    [[nodiscard]] static alarm_id_t addAlarm(uint64_t us, alarm_callback_t callback);
 
     [[nodiscard]] static ModeModule *getMode();
+
+    [[nodiscard]] static std::span<const std::string_view> getCollection();
 
     [[nodiscard]] static std::unique_ptr<ModeModule> getMode(std::string_view modeName);
 
@@ -42,7 +49,13 @@ private:
     static inline bool scheduled{false};
     static inline volatile bool tick{false};
 
-    static inline alarm_id_t alarmId{0};
+    static inline volatile alarm_id_t alarmId{0};
+
+    static inline alarm_pool_t *alarmPool{nullptr};
+
+    static inline repeating_timer_t timer{};
+
+    static inline std::atomic<bool> resetRequested{false};
 
     static inline std::unique_ptr<ModeModule> mode{};
 

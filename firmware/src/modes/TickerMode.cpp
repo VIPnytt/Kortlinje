@@ -7,13 +7,12 @@
 #include "services/DeviceService.h"
 #include "services/DisplayService.h"
 #include "services/FontsService.h"
+#include "services/ModesService.h"
 
 #include <algorithm>
 #include <meta>
 #include <string>
 #include <utility>
-
-TickerMode::~TickerMode() { cancel_repeating_timer(&timer); }
 
 void TickerMode::begin()
 {
@@ -32,7 +31,7 @@ void TickerMode::begin()
         font = FontsService::getFont(SmallFont::name);
     }
     pending = true;
-    add_repeating_timer_us(-static_cast<int64_t>(0b1U << 17U), &onTimer, this, &timer);
+    static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 17U), &onTimer));
 }
 
 void TickerMode::handle()

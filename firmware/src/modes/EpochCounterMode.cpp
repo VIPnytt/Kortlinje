@@ -1,13 +1,12 @@
 #include "modes/EpochCounterMode.h"
 
 #include "services/DisplayService.h"
-
-EpochCounterMode::~EpochCounterMode() { cancel_repeating_timer(&timer); }
+#include "services/ModesService.h"
 
 void EpochCounterMode::begin()
 {
     DisplayService::fillFrame(false);
-    add_repeating_timer_us(-1'000'000LL, &onTimer, this, &timer);
+    static_cast<void>(ModesService::addTimer(-1'000'000LL, &onTimer));
 }
 
 /**
@@ -36,8 +35,8 @@ void EpochCounterMode::handle()
     }
 }
 
-bool __time_critical_func(EpochCounterMode::onTimer)(repeating_timer *timer_data)
+bool __time_critical_func(EpochCounterMode::onTimer)(repeating_timer *rt)
 {
-    static_cast<EpochCounterMode *>(timer_data->user_data)->tick = true;
+    static_cast<EpochCounterMode *>(rt->user_data)->tick = true;
     return true;
 }

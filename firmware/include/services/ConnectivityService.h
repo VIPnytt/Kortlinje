@@ -27,6 +27,7 @@ public:
     static void advertise(uint8_t humidity, int16_t temperatureC);
     static void onHomeAssistant(JsonDocument &discovery, std::string_view unique);
     static void onReceive(JsonObjectConst payload, std::string_view source);
+    static void onTimeOfDay();
 
 private:
     bool dnsRunning{false};
@@ -34,9 +35,12 @@ private:
     static inline bool pendingAdvertise{false};
     static inline bool pendingConnect{false};
     static inline bool pendingScan{false};
+    static inline volatile bool pendingTime{false};
     bool routable{false};
     bool scanning{false};
     volatile bool tick{false};
+
+    int32_t rssi{0};
 
     static inline std::string pendingPsk{};
     static inline std::string pendingSsid{};

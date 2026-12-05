@@ -1,21 +1,11 @@
 #include "modes/WaveformMode.h"
 
+#include "services/ModesService.h"
+
 #include <algorithm>
 #include <cmath>
 
-WaveformMode::~WaveformMode() { cancel_repeating_timer(&timer); }
-
-void WaveformMode::begin()
-{
-    wavePhase = static_cast<float>(random(360L)) * static_cast<float>(DEG_TO_RAD);
-    ampPhase = static_cast<float>(random(360L)) * static_cast<float>(DEG_TO_RAD);
-    freqPhase = static_cast<float>(random(360L)) * static_cast<float>(DEG_TO_RAD);
-    for (uint8_t x{0U}; x < Display::grid::columns; ++x)
-    {
-        renderColumn(x);
-    }
-    add_repeating_timer_us(-static_cast<int64_t>(0b1U << 16U), &onTimer, this, &timer);
-}
+void WaveformMode::begin() { static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 16U), &onTimer)); }
 
 /**
  * @brief Shifts existing columns left and appends a new wave sample on the right edge.

@@ -53,7 +53,7 @@ void SignExtension::handle()
     }
 }
 
-int64_t SignExtension::onAlarm(alarm_id_t id, void *user_data)
+int64_t __time_critical_func(SignExtension::onAlarm)(alarm_id_t id, void *user_data)
 {
     static_cast<void>(id);
     auto *self{static_cast<SignExtension *>(user_data)};

@@ -3,7 +3,7 @@
 #include "constants/HomeAssistant.h"
 #include "extensions/MirrorExtension.h"
 #include "extensions/MqttExtension.h"
-#include "extensions/WebUiExtension.h"
+#include "extensions/WebSocketExtension.h"
 #include "fonts/KortlinjeFont.h"
 #include "handlers/ConfigHandler.h"
 #include "handlers/TextHandler.h"
@@ -72,12 +72,12 @@ void DisplayService::handle()
 void DisplayService::drawCircleOutline(float x, float y, float radius, bool lit)
 {
     const float radiusSq{radius * radius};
-    for (size_t _x{static_cast<size_t>(max(.0F, ceilf(x - radius)))};
+    for (size_t _x{static_cast<size_t>(max(0.F, ceilf(x - radius)))};
          _x <= min(Display::grid::maxX, static_cast<unsigned int>(floorf(x + radius)));
          ++_x)
     {
         const float xDistance{static_cast<float>(_x) - x};
-        const float yDistance{sqrtf(max(.0F, radiusSq - (xDistance * xDistance)))};
+        const float yDistance{sqrtf(max(0.F, radiusSq - (xDistance * xDistance)))};
         const int top{static_cast<int>(ceilf(y - yDistance))};
         for (int _y{max(0, top - 1)}; _y <= min(static_cast<int>(Display::grid::maxY), top + 1); ++_y)
         {
@@ -97,12 +97,12 @@ void DisplayService::drawCircleOutline(float x, float y, float radius, bool lit)
             }
         }
     }
-    for (size_t _y{static_cast<size_t>(max(.0F, ceilf(y - radius)))};
+    for (size_t _y{static_cast<size_t>(max(0.F, ceilf(y - radius)))};
          _y <= min(Display::grid::maxY, static_cast<unsigned int>(floorf(y + radius)));
          ++_y)
     {
         const float yDistance{static_cast<float>(_y) - y};
-        const float xDistance{sqrtf(max(.0F, radiusSq - (yDistance * yDistance)))};
+        const float xDistance{sqrtf(max(0.F, radiusSq - (yDistance * yDistance)))};
         const int left{static_cast<int>(ceilf(x - xDistance))};
         for (int _x{max(0, left - 1)}; _x <= min(static_cast<int>(Display::grid::maxX), left + 1); ++_x)
         {
@@ -128,13 +128,13 @@ void DisplayService::drawCircleOutline(float x, float y, float radius, bool lit)
 void DisplayService::drawCircleSolid(float x, float y, float radius, bool lit)
 {
     const float radiusSq{radius * radius};
-    for (size_t _y{static_cast<size_t>(max(.0F, ceilf(y - radius)))};
+    for (size_t _y{static_cast<size_t>(max(0.F, ceilf(y - radius)))};
          _y <= min(Display::grid::maxY, static_cast<unsigned int>(floorf(y + radius)));
          ++_y)
     {
         const float yDistance{static_cast<float>(_y) - y};
-        const float xDistance{sqrtf(max(.0F, radiusSq - (yDistance * yDistance)))};
-        const size_t minX{static_cast<size_t>(max(.0F, ceilf(x - xDistance)))};
+        const float xDistance{sqrtf(max(0.F, radiusSq - (yDistance * yDistance)))};
+        const size_t minX{static_cast<size_t>(max(0.F, ceilf(x - xDistance)))};
         fillBits(minX + (_y * Display::grid::columns),
                  min<size_t>(Display::grid::maxX, static_cast<size_t>(floorf(x + xDistance))) - minX + 1U,
                  lit);
@@ -330,7 +330,7 @@ void DisplayService::flush()
         vkBuffer[chip] = buffer[chip];
     }
     MirrorExtension::render = true;
-    WebUiExtension::render = true;
+    WebSocketExtension::render = true;
 }
 
 DisplayService::Brightness DisplayService::getBrightness() { return brightness; }
@@ -429,73 +429,50 @@ void DisplayService::setBit(size_t idx, bool lit)
 }
 
 /**
- * @brief Applies an automatic brightness level without changing power state or persisting it.
+ * @brief Sets the display brightness.
  *
- * Does not count as a manual adjustment. While the display is off only the level is stored; it takes effect when
- * the display is switched on again.
- *
- * @param _brightness Brightness level to apply.
- */
-void DisplayService::applyBrightness(Brightness _brightness)
-{
-    if (_brightness == brightness)
-    {
-        return;
-    }
-    brightness = _brightness;
-    if (power)
-    {
-        sendBrightness();
-    }
-    pending = true;
-}
-
-/**
- * @brief Re-applies the last manually set brightness level.
- */
-void DisplayService::restoreBrightness() { applyBrightness(manualBrightness); }
-
-/**
- * @brief Sets the brightness as a manual adjustment, persists it and switches the display on.
+ * When `wake` is true (manual adjustment), the display is switched on and the level is persisted to flash.
+ * When `wake` is false (autonomous adjustment), power state and flash are left untouched.
  *
  * @param _brightness Brightness level to set.
+ * @param wake Whether to wake the display and persist the level.
  */
-void DisplayService::setBrightness(Brightness _brightness)
+void DisplayService::setBrightness(Brightness _brightness, bool wake)
 {
-    if (_brightness != manualBrightness)
-    {
-        manualBrightness = _brightness;
-        ConfigHandler::set(name, "brightness", manualBrightness);
-    }
     if (_brightness == brightness)
     {
-        if (!power)
+        if (wake && !power)
         {
             setPower(true);
         }
         return;
     }
-    power = true;
     brightness = _brightness;
-    sendBrightness();
-    pending = true;
-}
-
-void DisplayService::sendBrightness()
-{
-    const uint16_t command{static_cast<uint16_t>((0b1000'1000U | static_cast<uint16_t>(brightness)) << 1U)};
-    for (size_t chip{0U}; chip < chips; ++chip)
+    if (wake)
     {
-        auto &_txBuffer{txBuffer[chip][txBank[chip]]};
-        _txBuffer[0U] = command;
-        _txBuffer[1U] = 1U;
-        while (dma_channel_is_busy(chip))
-        {
-            tight_loop_contents();
-        }
-        dma_channel_transfer_from_buffer_now(chip, _txBuffer.data(), 2U);
-        txBank[chip] ^= 1U;
+        power = true;
     }
+    if (power)
+    {
+        const uint16_t command{static_cast<uint16_t>((0b1000'1000U | static_cast<uint16_t>(brightness)) << 1U)};
+        for (size_t chip{0U}; chip < chips; ++chip)
+        {
+            auto &_txBuffer{txBuffer[chip][txBank[chip]]};
+            _txBuffer[0U] = command;
+            _txBuffer[1U] = 1U;
+            while (dma_channel_is_busy(chip))
+            {
+                tight_loop_contents();
+            }
+            dma_channel_transfer_from_buffer_now(chip, _txBuffer.data(), 2U);
+            txBank[chip] ^= 1U;
+        }
+    }
+    if (wake)
+    {
+        ConfigHandler::set(name, "brightness", brightness);
+    }
+    pending = true;
 }
 
 void DisplayService::setFrame(std::span<const uint8_t, Display::grid::bytes> _frame)
