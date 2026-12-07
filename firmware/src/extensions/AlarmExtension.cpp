@@ -41,7 +41,7 @@ void AlarmExtension::begin()
     pio_sm_put_blocking(pio2, Alarm::sm1, (0b1U << 8U) - 1U);
     pio_sm_exec(pio2, Alarm::sm1, pio_encode_pull(false, false));
     pio_sm_exec(pio2, Alarm::sm1, pio_encode_mov(pio_src_dest::pio_isr, pio_src_dest::pio_osr));
-    pio_sm_exec(pio2, Alarm::sm1, pio_encode_set(pio_src_dest::pio_y, 0b1010101U));
+    pio_sm_exec(pio2, Alarm::sm1, pio_encode_set(pio_src_dest::pio_y, 0b101'0101U));
     pio_sm_exec(pio2, Alarm::sm1, pio_encode_mov(pio_src_dest::pio_pins, pio_src_dest::pio_null));
     std::array<uint8_t, 3U> data{};
     if (ConfigHandler::get(name, "alarms", data))

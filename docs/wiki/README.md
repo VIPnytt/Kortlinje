@@ -117,16 +117,18 @@ Green ┼─ USB CC
 
 The back cover is held in place by 5 screws under the battery cover and two clips on the right side, which can be pried open with a flathead screwdriver or similar tool. Once the clips are released, lift off the back cover to access the PCB.
 
-Desoldering the wiring harnesses from the main PCB is recommended for better access, as fine-pitch soldering is required. Thin, flexible wire (such as 30 AWG) makes routing inside the tight enclosure much easier.
+Desoldering the wiring harnesses from the main PCB is recommended for better access, as fine-pitch soldering is required. Thin, flexible wire makes routing inside the tight enclosure much easier.
 
 ### Removing the `U3` chip
 
 The `U3` chip handles display outputs, buzzer output, button inputs, and light input, and must be removed so the RP2350 can take over these lines.
 
 - With hot air:
+
   Heat the IC evenly and lift it off with tweezers once the solder flows.
 
 - With a soldering iron:
+
   Because U3 is disposable and its pads are not required for the primary wiring, you can carefully cut the legs flush against the IC body with a sharp hobby blade or fine flush cutters, remove the body, and sweep the loose pin stubs off with an iron. This avoids lifting traces by prying.
 
 ### Wiring
@@ -137,15 +139,14 @@ Wire everything in accordance with the diagrams. Deferring the USB cable, button
 
 If you prefer not to solder directly to the `VK1640` legs or desolder the button harnesses, the following alternatives can be used instead of the primary points in the diagrams:
 
-| Signal                           | Alternative point           | Notes                                                                                                                                                                              |
-| -------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `display_sclk1` / `display_sda1` | `R1` / `R37`                | Series resistors beside `U1`. Solder to the resistor pads directly, or remove the resistors and use the flat left-hand (driver-facing) pads.                                       |
-| `display_sclk2` / `display_sda2` | `R4` / `R12`                | Series resistors beside `U2` (same left-hand driver-facing pads).                                                                                                                  |
-| `display_sclk3` / `display_sda3` | `R77` / `R78`               | Series resistors beside `U4` (same left-hand driver-facing pads).                                                                                                                  |
-| `button_top` & 3.3 V DC          | Cut top harness mid-wire    | Route _red_ (`button_top`) and _black_ (3.3 V) to the RP2350; leave _white_ (`GND`) on the PCB and insulate the PCB-side cut ends.                                                 |
-| `button_rear` & 3.3 V DC         | Cut rear harness mid-wire   | Route _black_ (`button_rear`) and _blue_ (3.3 V) to the RP2350; leave red (`GND`) and _white_ (`BAT+`) on the PCB and insulate the PCB-side cut ends.                              |
-| `audio_buzzer`                   | Cut leg harness `B1` / `B2` | Fallback if `R31` is damaged: connect _red_ (`B2`) to GP and _white_ (`B1`) to `GND`, leaving `B3`–`B5` intact. Bypasses the onboard transistor driver, so output will be quieter. |
-| Any `U3` signal                  | Empty `U3` pads             | Viable if `U3` was lifted cleanly with hot air (1.27 mm SOIC pitch).                                                                                                               |
+| Signal                           | Alternative point | Notes                                                                                                                                                 |
+| -------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `display_sclk1` / `display_sda1` | `R1` / `R37`      | Series resistors beside `U1`. Solder to the resistor pads directly, or remove the resistors and use the flat left-hand (driver-facing) pads.          |
+| `display_sclk2` / `display_sda2` | `R4` / `R12`      | Series resistors beside `U2` (same left-hand driver-facing pads).                                                                                     |
+| `display_sclk3` / `display_sda3` | `R77` / `R78`     | Series resistors beside `U4` (same left-hand driver-facing pads).                                                                                     |
+| `button_top` & 3.3 V DC          | Cut top harness   | Route _red_ (`button_top`) and _black_ (3.3 V) to the RP2350; leave _white_ (`GND`) on the PCB and insulate the PCB-side cut ends.                    |
+| `button_rear` & 3.3 V DC         | Cut rear harness  | Route _black_ (`button_rear`) and _blue_ (3.3 V) to the RP2350; leave red (`GND`) and _white_ (`BAT+`) on the PCB and insulate the PCB-side cut ends. |
+| Any `U3` signal                  | Empty `U3` pads   | Viable if `U3` was removed cleanly.                                                                                                                   |
 
 ## 🔧 Configuration
 
@@ -153,14 +154,11 @@ If you prefer not to solder directly to the `VK1640` legs or desolder the button
 
 - Connect `GND` to `GND`.
 - Connect 5.0 V (`VBUS`) to `VDD`
-- Connect ≤ 4.7 V (`VSYS`, after Scchottky diode) to `Q2` (source) and/or `D43` (left side).
-
-> [!CAUTION]
-> To prevent backfeeding, ensure only one power source is connected at a time.
+- Connect ≤ 4.7 V (`VSYS`, after Schottky diode) to `Q2` (source) and/or `D43` (left side).
 
 ### LED driver clock
 
-Any GP pin _except ADC pins (not 5 V tolerant)_ can be used for the `VK1640` `SCLK` clock lines.
+Any GP pin _(except ADC pins, not 5 V tolerant)_ can be used for the `VK1640` `SCLK` clock lines.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 
@@ -173,7 +171,7 @@ display_sclk3 = 3
 
 ### LED driver data
 
-Any GP pin _except ADC pins (not 5 V tolerant)_ can be used for the `VK1640` `DIN` data lines.
+Any GP pin _(except ADC pins, not 5 V tolerant)_ can be used for the `VK1640` `DIN` data lines.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 
@@ -208,7 +206,7 @@ climate_en = 8
 
 ### Environment sensor data
 
-Any GP pin _except ADC pins (not 5 V tolerant)_ can be used to read temperature and humidity data from the `U6` chip.
+Any GP pin _(except ADC pins, not 5 V tolerant)_ can be used to read temperature and humidity data from the `U6` chip.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 
@@ -219,7 +217,7 @@ climate_pdm = 9
 
 ### Ambient light sensor
 
-Any GP pin _except ADC pins (not 4 V tolerant)_ can be used to detect ambient light presence.
+Any GP pin _(except ADC pins, not 4 V tolerant)_ can be used to detect ambient light presence.
 
 Configure in [secrets.toml](https://github.com/VIPnytt/Kortlinje/blob/main/secrets.template.toml):
 

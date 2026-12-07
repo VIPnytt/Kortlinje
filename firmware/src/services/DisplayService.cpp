@@ -13,20 +13,31 @@
 #include <algorithm>
 #include <bit>
 #include <cstring>
+#include <hardware/dma.h>
+#include <hardware/irq.h>
+#include <hardware/sync.h>
 #include <meta>
 #include <string>
+
+namespace Display
+{
+constexpr uint irq0{0U};
+constexpr uint offset{0U};
+} // namespace Display
 
 void DisplayService::begin()
 {
 #ifdef PIN_LED
     pinMode(PIN_LED, PinMode::OUTPUT_2MA);
 #endif // PIN_LED
-    pio_add_program_at_offset(pio0, &display_program, 0U);
+    pio_add_program_at_offset(pio0, &display_program, Display::offset);
+    irq_set_exclusive_handler(irq_num_rp2350::DMA_IRQ_0, &onIrq);
+    irq_set_enabled(irq_num_rp2350::DMA_IRQ_0, true);
     for (size_t chip{0U}; chip < chips; ++chip)
     {
         pio_sm_claim(pio0, chip);
         dma_channel_claim(chip);
-        pio_sm_config pio{display_program_get_default_config(0U)};
+        pio_sm_config pio{display_program_get_default_config(Display::offset)};
         sm_config_set_sideset_pins(&pio, sclk[chip]);
         sm_config_set_out_pins(&pio, sda[chip], 1U);
         sm_config_set_set_pins(&pio, sda[chip], 1U);
@@ -48,12 +59,13 @@ void DisplayService::begin()
         channel_config_set_read_increment(&dma, true);
         channel_config_set_write_increment(&dma, false);
         channel_config_set_dreq(&dma, pio_get_dreq(pio0, chip, true));
+        cmdBuffer[chip][1U] = 1U;
         txBuffer[chip][1U][0U] = static_cast<uint16_t>(0xC0U << 1U);
         txBuffer[chip][1U][17U] = 1U;
+        dma_irqn_acknowledge_channel(Display::irq0, chip);
         dma_channel_configure(chip, &dma, &pio0->txf[chip], txBuffer[chip][1U].data(), txBuffer[chip][1U].size(), true);
     }
     ConfigHandler::get(name, "brightness", brightness);
-    manualBrightness = brightness;
     const KortlinjeFont font{};
     TextHandler("Hej! ♥", font).draw();
     setPower(true);
@@ -241,12 +253,11 @@ void DisplayService::fillRows(size_t minY, size_t rows, bool lit)
 
 void DisplayService::flush()
 {
-    if (!render)
+    if (!power || !render.load(std::memory_order_relaxed))
     {
         return;
     }
-    render = false;
-    static_assert(Display::grid::columns == chips * 14U && Display::grid::rows == 9U);
+    static_cast<void>(render.exchange(false, std::memory_order_acquire));
     alignas(4U) std::array<std::array<uint8_t, 16U>, chips> buffer{};
     std::array<uint64_t, chips> tail{};
     const auto bytes{std::as_bytes(std::span{frame})};
@@ -271,24 +282,32 @@ void DisplayService::flush()
     buffer[0U][15U] |= static_cast<uint8_t>((symbols & 0b11U) << 6U);
     buffer[1U][15U] |= static_cast<uint8_t>(((symbols & 0b100U) << 4U) | ((symbols & 0b1'0000U) << 3U));
     buffer[2U][15U] |= static_cast<uint8_t>(((symbols & 0b1000U) << 3U) | ((symbols & 0b10'0000U) << 2U));
+    bool deferred{false};
+    bool flushed{false};
     for (size_t chip{0U}; chip < chips; ++chip)
     {
+        if (std::memcmp(buffer[chip].data(), vkBuffer[chip].data(), 16U) == 0)
+        {
+            continue;
+        }
+        if (pendingLen[chip].load(std::memory_order_relaxed) != 0U)
+        {
+            deferred = true;
+            continue;
+        }
         uint16_t dirtyGrids{0U};
         for (size_t grid{0U}; grid < 16U; ++grid)
         {
             if (buffer[chip][grid] != vkBuffer[chip][grid])
             {
-                dirtyGrids |= (1U << grid);
+                dirtyGrids |= static_cast<uint16_t>(1U << grid);
             }
         }
-        if (dirtyGrids == 0U)
-        {
-            continue;
-        }
+        const uint8_t bank{txBank[chip]};
         bool active{false};
         size_t idx{0U};
-        auto &_txBuffer{txBuffer[chip][txBank[chip]]};
-        for (size_t grid{0U}; grid < 16U; ++grid)
+        auto &_txBuffer{txBuffer[chip][bank]};
+        for (size_t grid{static_cast<size_t>(std::countr_zero(dirtyGrids))}; grid < 16U; ++grid)
         {
             if (dirtyGrids & (1U << grid))
             {
@@ -321,16 +340,32 @@ void DisplayService::flush()
         {
             _txBuffer[idx++] = 1U;
         }
-        while (dma_channel_is_busy(chip))
-        {
-            tight_loop_contents();
-        }
-        dma_channel_transfer_from_buffer_now(chip, _txBuffer.data(), idx);
         txBank[chip] ^= 1U;
         vkBuffer[chip] = buffer[chip];
+        const uint32_t irqState{save_and_disable_interrupts()};
+        if (chipCmd[chip] == 0U && !dma_channel_is_busy(chip))
+        {
+            dma_irqn_acknowledge_channel(Display::irq0, chip);
+            dma_channel_transfer_from_buffer_now(chip, _txBuffer.data(), idx);
+        }
+        else
+        {
+            pendingBank[chip] = bank;
+            pendingLen[chip].store(static_cast<uint8_t>(idx), std::memory_order_relaxed);
+            dma_irqn_set_channel_enabled(Display::irq0, chip, true);
+        }
+        restore_interrupts(irqState);
+        flushed = true;
     }
-    MirrorExtension::render = true;
-    WebSocketExtension::render = true;
+    if (deferred)
+    {
+        render.store(true, std::memory_order_release);
+    }
+    if (flushed)
+    {
+        MirrorExtension::render = true;
+        WebSocketExtension::render = true;
+    }
 }
 
 DisplayService::Brightness DisplayService::getBrightness() { return brightness; }
@@ -359,6 +394,62 @@ void DisplayService::invertFrame()
     }
     frame.back() ^= gridTailMask;
     render = true;
+}
+
+void __time_critical_func(DisplayService::onIrq)()
+{
+    uint32_t status{dma_hw->irq_ctrl[Display::irq0].ints};
+    if (status & cmdMask)
+    {
+        hw_clear_bits(&dma_hw->irq_ctrl[Display::irq0].intf, cmdMask);
+        if (const uint16_t cmd{pendingCommand.exchange(0U, std::memory_order_acq_rel)}; cmd != 0U)
+        {
+            for (size_t chip{0U}; chip < chips; ++chip)
+            {
+                if (!dma_channel_is_busy(chip))
+                {
+                    cmdBuffer[chip][0U] = cmd;
+                    chipCmd[chip] = 0U;
+                    dma_irqn_acknowledge_channel(Display::irq0, chip);
+                    dma_irqn_set_channel_enabled(
+                        Display::irq0, chip, pendingLen[chip].load(std::memory_order_relaxed) != 0U);
+                    dma_channel_transfer_from_buffer_now(chip, cmdBuffer[chip].data(), 2U);
+                    status &= ~(1U << chip);
+                }
+                else
+                {
+                    chipCmd[chip] = cmd;
+                    dma_irqn_set_channel_enabled(Display::irq0, chip, true);
+                }
+            }
+        }
+    }
+    status &= chipMask;
+    while (status != 0U)
+    {
+        const uint chip{static_cast<uint>(std::countr_zero(status))};
+        status &= status - 1U;
+        if (const uint16_t cmd{chipCmd[chip]}; cmd != 0U)
+        {
+            chipCmd[chip] = 0U;
+            cmdBuffer[chip][0U] = cmd;
+            dma_irqn_acknowledge_channel(Display::irq0, chip);
+            dma_irqn_set_channel_enabled(Display::irq0, chip, pendingLen[chip].load(std::memory_order_relaxed) != 0U);
+            dma_channel_transfer_from_buffer_now(chip, cmdBuffer[chip].data(), 2U);
+        }
+        else if (const uint8_t len{pendingLen[chip].load(std::memory_order_relaxed)}; len != 0U)
+        {
+            pendingLen[chip].store(0U, std::memory_order_relaxed);
+            dma_irqn_set_channel_enabled(Display::irq0, chip, false);
+            dma_irqn_acknowledge_channel(Display::irq0, chip);
+            dma_channel_transfer_from_buffer_now(chip, txBuffer[chip][pendingBank[chip]].data(), len);
+        }
+        else
+        {
+            dma_irqn_set_channel_enabled(Display::irq0, chip, false);
+            dma_irqn_acknowledge_channel(Display::irq0, chip);
+        }
+    }
 }
 
 /**
@@ -454,19 +545,9 @@ void DisplayService::setBrightness(Brightness _brightness, bool wake)
     }
     if (power)
     {
-        const uint16_t command{static_cast<uint16_t>((0b1000'1000U | static_cast<uint16_t>(brightness)) << 1U)};
-        for (size_t chip{0U}; chip < chips; ++chip)
-        {
-            auto &_txBuffer{txBuffer[chip][txBank[chip]]};
-            _txBuffer[0U] = command;
-            _txBuffer[1U] = 1U;
-            while (dma_channel_is_busy(chip))
-            {
-                tight_loop_contents();
-            }
-            dma_channel_transfer_from_buffer_now(chip, _txBuffer.data(), 2U);
-            txBank[chip] ^= 1U;
-        }
+        pendingCommand.store(static_cast<uint16_t>((0b1000'1000U | static_cast<uint16_t>(brightness)) << 1U),
+                             std::memory_order_release);
+        hw_set_bits(&dma_hw->irq_ctrl[Display::irq0].intf, cmdMask);
     }
     if (wake)
     {
@@ -519,20 +600,10 @@ void DisplayService::setPower(bool enable)
         return;
     }
     power = enable;
-    const uint16_t command{
-        static_cast<uint16_t>(power ? (0b1000'1000U | static_cast<uint16_t>(brightness)) << 1U : 0b1000'0000U << 1U)};
-    for (size_t chip{0U}; chip < chips; ++chip)
-    {
-        auto &_txBuffer{txBuffer[chip][txBank[chip]]};
-        _txBuffer[0U] = command;
-        _txBuffer[1U] = 1U;
-        while (dma_channel_is_busy(chip))
-        {
-            tight_loop_contents();
-        }
-        dma_channel_transfer_from_buffer_now(chip, _txBuffer.data(), 2U);
-        txBank[chip] ^= 1U;
-    }
+    pendingCommand.store(
+        static_cast<uint16_t>(power ? (0b1000'1000U | static_cast<uint16_t>(brightness)) << 1U : 0b1000'0000U << 1U),
+        std::memory_order_release);
+    hw_set_bits(&dma_hw->irq_ctrl[Display::irq0].intf, cmdMask);
     pending = true;
 }
 

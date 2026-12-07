@@ -1,6 +1,6 @@
 # 💡 Kortlinje
 
-**Kortlinje** is an open-source firmware built from the ground up for the _IKEA Kortlinje_ LED display alarm clock. It turns the stock clock into a Wi-Fi-connected smart display with a local web interface, smart-home integrations, and dozens of custom display modes—while keeping its core bedside functionality intact.
+**Kortlinje** is an open-source mod and custom firmware for the _IKEA Kortlinje_ LED alarm clock. It turns the stock clock into a Wi-Fi-connected smart display with a web interface, smart-home integrations, and dozens of display modes; while keeping its original bedside functionality intact.
 
 ## 📋 Table of Contents
 
@@ -12,27 +12,25 @@
 
 ## ✨ Features
 
-- **30 display modes**: Time and date, live weather, animations, autonomous games, scrolling text, and live matrix streaming.
+- **30 display modes**: Time and date, local weather, animations, autonomous games, scrolling text, and live matrix streaming.
 - **Full onboard hardware support**:
   - Alarm clock with repeating timers and snooze
-  - Live temperature and humidity readings
+  - Temperature and humidity readings
   - Ambient light sensor
   - 8-step display brightness control
-  - Dual-rail power management (USB-C primary with AAA backup)
-- **Web UI**: Responsive browser-based interface with a live display preview, interactive controls, and device settings.
-- **Smart-home & local APIs**: Native integration with Home Assistant, Alexa, and BTHome, alongside local APIs for custom scripts and automation hubs.
+  - USB-C power with AAA-battery backup
+- **Web UI**: Built-in browser interface with a live display preview, interactive controls, and device settings.
+- **Smart-home & local APIs**: Works out of the box with Home Assistant, Alexa, and BTHome, alongside local APIs for custom scripts and automation hubs.
 
 ## ⚙️ Hardware & Modding
 
-Kortlinje is engineered around the stock clock's internals rather than adapting a generic firmware:
+Kortlinje runs on an **RP2350** board with Wi-Fi (such as the _Raspberry Pi Pico 2 W_), a direct match for the internal electronics:
 
-- **Built from the ground up**: Custom low-level drivers written specifically for the Kortlinje board deliver factory-grade responsiveness and reliability.
-- **No extra circuitry**: Native 5 V-tolerant logic interfaces directly with the display drivers, sensors, buzzer, and buttons; no level shifters or circuit workarounds required.
-- **Every component utilized**: Keeps all stock hardware working natively, including the climate and ambient light sensors and dual-rail AAA battery backup.
+- **Purpose-built**: Built-in Programmable I/O (PIO) lets custom hardware drivers run the display, sensors, and alarm independently in silicon for smooth, factory-grade reliability.
+- **No extra circuitry**: Native 5 V-tolerant inputs connect directly to the sensors and power detection; no level shifters required.
+- **Nothing left unused**: Keeps every original feature working, from climate and ambient light sensing to AAA battery backup; no RTC module needed.
 
-To make this possible, Kortlinje targets the **RP2350** architecture with Wi-Fi support (such as the _Raspberry Pi Pico 2 W_).
-
-Modding the clock requires disconnecting the stock MCU and soldering jumper wires to the internal display drivers, button resistor ladders, buzzer, and onboard sensors. See the [Wiki](https://github.com/VIPnytt/Kortlinje/wiki) for step-by-step instructions, pinouts, and wiring diagrams.
+Modding the clock requires removing the original chip and soldering wires to the display drivers, buttons, buzzer, and onboard sensors. See the [Wiki](https://github.com/VIPnytt/Kortlinje/wiki) for step-by-step instructions, pinouts, and wiring diagrams.
 
 ## 🏗️ Getting Started & Configuration
 
@@ -53,16 +51,16 @@ Connect your RP2350 board, then run the **Upload** task in your editor (or `pio 
 
 ## 🤖 Connectivity & API
 
-Once flashed, Kortlinje integrates directly into your local network and smart-home ecosystem:
+Once flashed, Kortlinje integrates directly into your local network and smart-home setup:
 
-- **Home Assistant**: Native MQTT discovery for automatic setup of device controls and sensor telemetry.
+- **Home Assistant**: Full control of the display, modes, and sensors—ready out of the box via MQTT.
 - **Alexa**: App and voice control for display power and brightness.
-- **BTHome**: Bluetooth LE advertising of temperature and humidity for mobile apps and smart-home hubs.
-- **Unified API**: Bidirectional control and telemetry over HTTP REST, MQTT, and WebSocket, with Server-Sent Events (SSE) for live state streaming.
+- **BTHome**: Temperature and humidity readings over Bluetooth for apps and smart-home hubs.
+- **Unified API**: Two-way control and status reporting over HTTP REST, MQTT, and WebSocket, plus Server-Sent Events (SSE) for live state streaming.
 
 ## 🤝 Contributing & Support
 
-Kortlinje is built by makers, for makers. If you've built a unit or are looking to tinker:
+Kortlinje is built by makers, for makers. Whether you've modded a unit or are just getting started:
 
-- **Bugs & Issues**: Encountered unexpected behavior or a hardware edge case? Please open an [issue](https://github.com/VIPnytt/Kortlinje/issues).
+- **Bugs & Issues**: Found a bug or a hardware quirk? Open an [issue](https://github.com/VIPnytt/Kortlinje/issues).
 - **Ideas & Discussions**: Want to share wiring tips, suggest features, or show off your build? Join the [discussions](https://github.com/VIPnytt/Kortlinje/discussions).

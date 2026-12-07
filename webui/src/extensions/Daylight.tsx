@@ -19,7 +19,9 @@ const handleEnable = () => {
   setEnabled(enabled);
   WebSocketWS.send(
     JSON.stringify({
-      enabled: enabled,
+      [name]: {
+        enabled: enabled,
+      }
     }),
   );
 };

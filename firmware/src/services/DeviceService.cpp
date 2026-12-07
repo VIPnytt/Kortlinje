@@ -92,11 +92,8 @@ void DeviceService::handle0()
 void DeviceService::handle1()
 {
     alive.store(true, std::memory_order_relaxed);
-    if (display.getPower())
-    {
-        modes.handle();
-        display.flush();
-    }
+    modes.handle();
+    display.flush();
 }
 
 uint16_t DeviceService::getSamples()

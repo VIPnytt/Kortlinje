@@ -64,7 +64,6 @@ export const Sidebar: Component = () => {
         },
       }),
     );
-    DisplayPowerSet(true);
   };
 
   return (

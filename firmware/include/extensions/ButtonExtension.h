@@ -83,7 +83,7 @@ private:
     void process(ButtonPress button);
     void snooze();
 
-    static void onInterrupt();
+    static void onIrq();
 
 public:
     static constexpr std::string_view name{"Button"};

@@ -73,10 +73,11 @@ void ModesService::handle()
     if (resetRequested.load(std::memory_order_acquire))
     {
         cancelAlarm();
+        cancelTimer();
         mode.reset();
         resetRequested.store(false, std::memory_order_release);
     }
-    if (!active || mode == nullptr)
+    if (!active || mode == nullptr || !DisplayService::getPower())
     {
         return;
     }
@@ -370,13 +371,21 @@ void ModesService::setMode(std::string_view modeName, bool wake, bool splash)
         setActive(false);
         if (mode != nullptr || alarmId > 0)
         {
-            resetRequested.store(true, std::memory_order_release);
-            while (resetRequested.load(std::memory_order_acquire))
+            if (get_core_num() == 1U)
             {
-                tight_loop_contents();
+                cancelAlarm();
+                cancelTimer();
+                mode.reset();
+            }
+            else
+            {
+                resetRequested.store(true, std::memory_order_release);
+                while (resetRequested.load(std::memory_order_acquire))
+                {
+                    tight_loop_contents();
+                }
             }
         }
-        cancelTimer();
         mode = std::move(_mode);
         pending = splash;
         scheduled = !splash;

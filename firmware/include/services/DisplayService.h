@@ -4,6 +4,7 @@
 #include "modules/ServiceModule.h"
 
 #include <array>
+#include <atomic>
 #include <bit>
 #include <span>
 #include <string>
@@ -87,19 +88,21 @@ private:
     static constexpr size_t chips{leds >> 7U};
     static constexpr size_t words{leds >> 5U};
 
+    static constexpr uint32_t chipMask{(1U << chips) - 1U};
+    static constexpr uint32_t cmdMask{1U << chips};
     static constexpr uint32_t gridTailMask{(0b1U << (Display::grid::pixels & 31U)) - 1U};
-
-    static_assert(std::endian::native == std::endian::little);
-    static_assert(words * sizeof(uint32_t) == Display::grid::bytes);
-    static_assert((Display::grid::pixels & 31U) != 0U);
 
     static inline bool pending{false};
     static inline bool power{false};
-    static inline bool render{false};
 
+    static inline std::atomic<bool> render{false};
+    static inline std::atomic<uint16_t> pendingCommand{0U};
+
+    static inline std::array<uint8_t, chips> txBank{};
+    static inline std::array<uint8_t, chips> pendingBank{};
+    static inline std::array<uint16_t, chips> chipCmd{};
     static inline std::array<uint32_t, words> frame{};
-
-    static inline std::array<size_t, chips> txBank{};
+    static inline std::array<std::atomic<uint8_t>, chips> pendingLen{};
 
     std::array<uint, chips> sclk{
         Kortlinje::pin::display_sclk1,
@@ -114,11 +117,12 @@ private:
 
     alignas(4U) std::array<std::array<uint8_t, 16U>, chips> vkBuffer{};
 
+    alignas(4U) static inline std::array<std::array<uint16_t, 2U>, chips> cmdBuffer{};
     alignas(4U) static inline std::array<std::array<std::array<uint16_t, 18U>, 2U>, chips> txBuffer{};
 
     static inline Brightness brightness{Brightness::DUTY14};
-    static inline Brightness manualBrightness{Brightness::DUTY14};
 
     static void fillBits(size_t offset, size_t count, bool lit);
+    static void onIrq();
     static void setBit(size_t idx, bool lit);
 };
