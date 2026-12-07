@@ -36,7 +36,7 @@ scripts = [
     { include-group = "nodejs" },
     { include-group = "packaging" },
     "certifi==2026.11.20",
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     "tzdata==2026.6",
     "tzlocal==5.4.5",
 ]
