@@ -9,17 +9,31 @@
 #include "services/DeviceService.h"
 
 #include <BluetoothLock.h>
-#include <SimpleMDNS.h>
 #include <WiFi.h>
-#include <WiFiNTP.h>
+#include <WiFiMulti.h>
+#include <algorithm>
 #include <btstack.h>
 #include <hardware/gpio.h>
 #include <hardware/watchdog.h>
+#include <lwip/apps/mdns.h>
+#include <lwip/apps/sntp.h>
 #include <meta>
+#include <pico/cyw43_arch.h>
+#include <pico/platform.h>
+#include <pico/time.h>
 #include <string>
 #include <sys/time.h>
 #include <time.h>
 #include <utility>
+
+namespace
+{
+WiFiMulti &getMulti()
+{
+    static WiFiMulti instance{};
+    return instance;
+}
+} // namespace
 
 /**
  * @brief Configures Wi-Fi, checks the boot button for hotspot mode, starts NTP synchronization, and powers on BLE.
@@ -53,7 +67,7 @@ void ConnectivityService::handle()
             BluetoothLock lock{};
             gap_advertisements_enable(0);
         }
-        if (!dnsRunning && !scanning)
+        if (dns == nullptr && !scanning)
         {
             if (WiFi.connected() && WiFi.localIP().isSet())
             {
@@ -75,7 +89,7 @@ void ConnectivityService::handle()
             else
             {
                 watchdog_update();
-                multi.run();
+                getMulti().run();
                 watchdog_update();
             }
         }
@@ -111,10 +125,6 @@ void ConnectivityService::handle()
             scanning = false;
         }
     }
-    else if (dnsRunning)
-    {
-        dns.processNextRequest();
-    }
     else if (pendingTime)
     {
         pendingTime = false;
@@ -130,7 +140,7 @@ void ConnectivityService::handle()
         }
         add_alarm_in_us(0b1ULL << 20U, &onAlarm, this, true);
     }
-    else if (WiFi.connected() && WiFi.localIP().isSet())
+    else if (dns == nullptr && WiFi.connected() && WiFi.localIP().isSet())
     {
         if (!routable)
         {
@@ -177,28 +187,36 @@ void ConnectivityService::connect(std::string_view ssid, std::string_view psk)
     doc[_ssid].set(_psk.empty() ? nullptr : _psk.c_str());
     json.clear();
     serializeJson(doc, json);
-    if (ConfigHandler::set(name, "Wi-Fi", json) && dnsRunning)
+    if (ConfigHandler::set(name, "Wi-Fi", json) && dns != nullptr)
     {
-        dns.stop();
-        dnsRunning = false;
+        udp_recv(dns, nullptr, nullptr);
+        udp_remove(dns);
+        dns = nullptr;
+        hotspotIp.reset();
         static_cast<void>(WiFi.disconnectAP());
-        rp2040.reboot();
+        watchdog_reboot(0U, 0U, 0b1U << 4U);
+        for (;;)
+        {
+            tight_loop_contents();
+        }
     }
-    multi.clearAPList();
-    multi.addAP(_ssid.c_str(), _psk.empty() ? nullptr : _psk.c_str());
+    getMulti().clearAPList();
+    getMulti().addAP(_ssid.c_str(), _psk.empty() ? nullptr : _psk.c_str());
     watchdog_update();
-    const bool connected{multi.run(0b1U << 14U) == wl_status_t::WL_CONNECTED && WiFi.localIP().isSet()};
+    const bool connected{getMulti().run(0b1U << 14U) == wl_status_t::WL_CONNECTED && WiFi.localIP().isSet()};
     watchdog_update();
     for (const JsonPairConst pair : doc.as<JsonObjectConst>())
     {
         if (pair.key().c_str() != _ssid)
         {
-            multi.addAP(pair.key().c_str(), pair.value().as<const char *>());
+            getMulti().addAP(pair.key().c_str(), pair.value().as<const char *>());
         }
     }
     connected ? onRoutable() : onDisconnected();
     transmit();
 }
+
+std::optional<std::array<uint8_t, 4U>> ConnectivityService::getHotspotIp() { return hotspotIp; }
 
 /**
  * @brief Starts the Wi-Fi access point and wildcard DNS responder for hotspot operation.
@@ -207,8 +225,22 @@ void ConnectivityService::initHotspot()
 {
     WiFi.mode(WiFiMode_t::WIFI_AP);
     WiFi.softAP(Kortlinje::device::name.data());
-    dns.setErrorReplyCode(DNSReplyCode::NoError);
-    dnsRunning = dns.start(53U, "*", WiFi.softAPIP());
+    const IPAddress ip{WiFi.softAPIP()};
+    apIp = {ip[0U], ip[1U], ip[2U], ip[3U]};
+    hotspotIp = apIp;
+    dns = udp_new_ip_type(lwip_ip_addr_type::IPADDR_TYPE_V4);
+    if (dns != nullptr)
+    {
+        if (udp_bind(dns, IP_ADDR_ANY, 53U) == err_enum_t::ERR_OK)
+        {
+            udp_recv(dns, &onDns, this);
+        }
+        else
+        {
+            udp_remove(dns);
+            dns = nullptr;
+        }
+    }
     transmit();
 }
 
@@ -230,13 +262,13 @@ void ConnectivityService::initStation()
         serializeJson(doc, json);
         ConfigHandler::set(name, "Wi-Fi", json);
     }
-    multi.clearAPList();
+    getMulti().clearAPList();
     for (const JsonPairConst pair : doc.as<JsonObjectConst>())
     {
-        multi.addAP(pair.key().c_str(), pair.value().as<const char *>());
+        getMulti().addAP(pair.key().c_str(), pair.value().as<const char *>());
     }
     watchdog_update();
-    const bool connected{multi.run(0b1U << 14U) == wl_status_t::WL_CONNECTED && WiFi.localIP().isSet()};
+    const bool connected{getMulti().run(0b1U << 14U) == wl_status_t::WL_CONNECTED && WiFi.localIP().isSet()};
     watchdog_update();
     if (connected)
     {
@@ -244,6 +276,8 @@ void ConnectivityService::initStation()
         transmit();
     }
 }
+
+bool ConnectivityService::isConnected() { return routable.load(std::memory_order_acquire); }
 
 int64_t __time_critical_func(ConnectivityService::onAlarm)(alarm_id_t alarmId, void *user_data)
 {
@@ -258,11 +292,97 @@ int64_t __time_critical_func(ConnectivityService::onAlarm)(alarm_id_t alarmId, v
 void ConnectivityService::onDisconnected()
 {
     routable = false;
-    if (mdns)
+    cyw43_arch_lwip_begin();
+    sntp_stop();
+    if (mdns != nullptr)
     {
-        MDNS.end();
-        mdns = false;
+        mdns_resp_remove_netif(mdns);
+        mdns = nullptr;
     }
+    cyw43_arch_lwip_end();
+}
+
+/**
+ * @brief Responds to incoming UDP DNS queries for the Soft-AP captive portal.
+ */
+void ConnectivityService::onDns(void *arg, udp_pcb *pcb, pbuf *p, const ip_addr_t *addr, uint16_t port)
+{
+    if (p == nullptr)
+    {
+        return;
+    }
+    const uint16_t total{p->tot_len};
+    if (total >= 12U && (pbuf_get_at(p, 2U) & 0xF8U) == 0U && pbuf_get_at(p, 4U) == 0U && pbuf_get_at(p, 5U) == 1U)
+    {
+        uint16_t qend{12U};
+        bool terminated{false};
+        while (qend < total)
+        {
+            const uint8_t label{pbuf_get_at(p, qend)};
+            if (label == 0U)
+            {
+                ++qend;
+                terminated = true;
+                break;
+            }
+            if ((label & 0xC0U) != 0U || qend + 1U + label >= total)
+            {
+                break;
+            }
+            qend += static_cast<uint16_t>(label + 1U);
+        }
+        std::array<uint8_t, 0b1U << 9U> response{};
+        if (terminated && qend + 4U <= total && qend + 20U <= response.size())
+        {
+            qend += 4U;
+            const uint16_t qtype{
+                static_cast<uint16_t>((static_cast<uint16_t>(pbuf_get_at(p, static_cast<uint16_t>(qend - 4U))) << 8U) |
+                                      pbuf_get_at(p, static_cast<uint16_t>(qend - 3U)))};
+            const uint16_t qclass{
+                static_cast<uint16_t>((static_cast<uint16_t>(pbuf_get_at(p, static_cast<uint16_t>(qend - 2U))) << 8U) |
+                                      pbuf_get_at(p, static_cast<uint16_t>(qend - 1U)))};
+            response[0U] = pbuf_get_at(p, 0U);
+            response[1U] = pbuf_get_at(p, 1U);
+            response[2U] = static_cast<uint8_t>(0x84U | (pbuf_get_at(p, 2U) & 0x01U));
+            response[5U] = 1U;
+            pbuf_copy_partial(p, response.data() + 12U, static_cast<uint16_t>(qend - 12U), 12U);
+            uint16_t length{qend};
+            if (qtype == 0x0001U && qclass == 0x0001U)
+            {
+                const auto &ip{static_cast<const ConnectivityService *>(arg)->apIp};
+                response[7U] = 1U;
+                const std::array<uint8_t, 16U> answer{
+                    0xC0U,
+                    0xCU,
+                    0U,
+                    0x1U,
+                    0U,
+                    0x1U,
+                    0U,
+                    0U,
+                    0U,
+                    0x3CU,
+                    0U,
+                    0x4U,
+                    ip[0U],
+                    ip[1U],
+                    ip[2U],
+                    ip[3U],
+                };
+                std::ranges::copy(answer, response.begin() + length);
+                length += static_cast<uint16_t>(answer.size());
+            }
+            if (pbuf * reply{pbuf_alloc(pbuf_layer::PBUF_TRANSPORT, length, pbuf_type::PBUF_RAM)})
+            {
+                if (pbuf_take(reply, response.data(), length) == err_enum_t::ERR_OK)
+                {
+                    udp_sendto(pcb, reply, addr, port);
+                }
+                pbuf_free(reply);
+            }
+        }
+    }
+    pbuf_free(p);
 }
 
 /**
@@ -316,18 +436,49 @@ void ConnectivityService::onRoutable()
     if (!routable)
     {
         routable = true;
-        NTP.begin("1.pool.ntp.org", "2.pool.ntp.org");
-        watchdog_update();
-        NTP.waitSet(0b1U << 14U);
-        watchdog_update();
-        if (!mdns && MDNS.begin(Kortlinje::device::hostname.data()))
+        cyw43_arch_lwip_begin();
+        sntp_stop();
+        sntp_setoperatingmode(SNTP_OPMODE_POLL);
+        sntp_setservername(0U, "1.pool.ntp.org");
+        sntp_setservername(1U, "2.pool.ntp.org");
+        sntp_init();
+        if (mdns == nullptr && netif_default != nullptr)
         {
-            mdns = true;
-            MDNS.addService("http", "tcp", 80U);
-            MDNS.addService("ws", "tcp", 81U);
-            MDNS.enableArduino(2'040U, !Kortlinje::ota::password.empty());
-            AlexaExtension::onMdns();
+            if (!mdnsInit)
+            {
+                mdns_resp_init();
+                mdnsInit = true;
+            }
+            if (mdns_resp_add_netif(netif_default, Kortlinje::device::hostname.data()) == err_enum_t::ERR_OK)
+            {
+                mdns = netif_default;
+                mdns_resp_add_service(mdns,
+                                      Kortlinje::device::hostname.data(),
+                                      "_http",
+                                      mdns_sd_proto::DNSSD_PROTO_TCP,
+                                      80U,
+                                      nullptr,
+                                      nullptr);
+                mdns_resp_add_service(mdns,
+                                      Kortlinje::device::hostname.data(),
+                                      "_ws",
+                                      mdns_sd_proto::DNSSD_PROTO_TCP,
+                                      80U,
+                                      nullptr,
+                                      nullptr);
+                AlexaExtension::onMdns(mdns);
+                mdns_resp_announce(mdns);
+            }
         }
+        cyw43_arch_lwip_end();
+        constexpr time_t minEpoch{0b1ULL << 30U};
+        const absolute_time_t deadline{make_timeout_time_us(0b1UL << 24U)};
+        while (time(nullptr) < minEpoch && !time_reached(deadline))
+        {
+            watchdog_update();
+            sleep_us(0b1UL << 16U);
+        }
+        watchdog_update();
     }
 }
 
@@ -352,13 +503,15 @@ void ConnectivityService::onScan(int8_t count)
 
 void ConnectivityService::onTimeOfDay() { pendingTime = true; }
 
+void ConnectivityService::setPower(bool enable) { enable ? WiFi.powerOn(false) : WiFi.powerOff(); }
+
 /**
  * @brief Transmits the current Wi-Fi connectivity status and saved network names.
  */
 void ConnectivityService::transmit()
 {
     JsonDocument doc{};
-    if (!dnsRunning && WiFi.connected())
+    if (dns == nullptr && WiFi.connected())
     {
         doc["rssi"].set(WiFi.RSSI());
         doc["ssid"].set(WiFi.SSID().c_str());

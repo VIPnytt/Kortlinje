@@ -18,7 +18,7 @@
   - Temperature and humidity readings
   - Ambient light sensor
   - 8-step display brightness control
-  - USB-C power with AAA-battery backup
+  - USB-C power with AAA battery backup
 - **Web UI**: Built-in browser interface with a live display preview, interactive controls, and device settings.
 - **Smart-home & local APIs**: Works out of the box with Home Assistant, Alexa, and BTHome, alongside local APIs for custom scripts and automation hubs.
 
@@ -30,7 +30,7 @@ Kortlinje runs on an **RP2350** board with Wi-Fi (such as the _Raspberry Pi Pico
 - **No extra circuitry**: Native 5 V-tolerant inputs connect directly to the sensors and power detection; no level shifters required.
 - **Nothing left unused**: Keeps every original feature working, from climate and ambient light sensing to AAA battery backup; no RTC module needed.
 
-Modding the clock requires removing the original chip and soldering wires to the display drivers, buttons, buzzer, and onboard sensors. See the [Wiki](https://github.com/VIPnytt/Kortlinje/wiki) for step-by-step instructions, pinouts, and wiring diagrams.
+Modding the clock requires removing the main MCU chip and soldering wires to the display drivers, buttons, buzzer, and onboard sensors. See the [Wiki](https://github.com/VIPnytt/Kortlinje/wiki) for step-by-step instructions, pinouts, and wiring diagrams.
 
 ## 🏗️ Getting Started & Configuration
 
@@ -53,7 +53,7 @@ Connect your RP2350 board, then run the **Upload** task in your editor (or `pio 
 
 Once flashed, Kortlinje integrates directly into your local network and smart-home setup:
 
-- **Home Assistant**: Full control of the display, modes, and sensors—ready out of the box via MQTT.
+- **Home Assistant**: Full control of the display, modes, and sensors; ready out of the box via MQTT.
 - **Alexa**: App and voice control for display power and brightness.
 - **BTHome**: Temperature and humidity readings over Bluetooth for apps and smart-home hubs.
 - **Unified API**: Two-way control and status reporting over HTTP REST, MQTT, and WebSocket, plus Server-Sent Events (SSE) for live state streaming.

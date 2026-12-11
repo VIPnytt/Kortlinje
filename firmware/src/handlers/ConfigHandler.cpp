@@ -1,8 +1,13 @@
 #include "handlers/ConfigHandler.h"
 
+#include <LittleFS.h>
+#include <array>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <utility>
+
+bool ConfigHandler::begin() { return LittleFS.begin(); }
 
 bool ConfigHandler::formatPath(std::span<char> out, std::string_view module, std::string_view key)
 {
@@ -44,6 +49,28 @@ bool ConfigHandler::get(std::string_view module, std::string_view key, std::stri
     return false;
 }
 
+bool ConfigHandler::read(std::string_view module, std::string_view key, std::span<std::byte> out)
+{
+    std::array<char, 0b1U << 6U> path{};
+    if (!formatPath(path, module, key))
+    {
+        return false;
+    }
+    File file{LittleFS.open(path.data(), "r")};
+    if (!file)
+    {
+        return false;
+    }
+    if (file.size() != out.size())
+    {
+        file.close();
+        return false;
+    }
+    const int length{file.read(reinterpret_cast<uint8_t *>(out.data()), out.size())};
+    file.close();
+    return length >= 0 && static_cast<size_t>(length) == out.size();
+}
+
 bool ConfigHandler::remove(std::string_view module, std::string_view key)
 {
     std::array<char, 0b1U << 6U> path{};
@@ -56,6 +83,11 @@ bool ConfigHandler::remove(std::string_view module, std::string_view key)
 
 bool ConfigHandler::set(std::string_view module, std::string_view key, std::string_view value)
 {
+    return write(module, key, std::as_bytes(std::span<const char>{value.data(), value.size()}));
+}
+
+bool ConfigHandler::write(std::string_view module, std::string_view key, std::span<const std::byte> data)
+{
     std::array<char, 0b1U << 6U> path{};
     if (!formatPath(path, module, key))
     {
@@ -66,7 +98,7 @@ bool ConfigHandler::set(std::string_view module, std::string_view key, std::stri
     {
         return false;
     }
-    const size_t written{file.write(reinterpret_cast<const uint8_t *>(value.data()), value.size())};
+    const size_t written{file.write(reinterpret_cast<const uint8_t *>(data.data()), data.size())};
     file.close();
-    return written == value.size();
+    return written == data.size();
 }

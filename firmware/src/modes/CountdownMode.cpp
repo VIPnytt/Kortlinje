@@ -10,13 +10,11 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <format>
-#include <iomanip>
 #include <meta>
-#include <sstream>
 #include <string>
 #include <string_view>
-#include <time.h>
 
 CountdownMode::~CountdownMode()
 {
@@ -52,10 +50,7 @@ void CountdownMode::handle()
         return;
     }
     tick = false;
-    const std::chrono::system_clock::time_point target{
-        std::chrono::system_clock::duration{static_cast<std::chrono::system_clock::rep>(epoch)}};
-    const int64_t totalSeconds{
-        std::chrono::ceil<std::chrono::seconds>(target - std::chrono::system_clock::now()).count()};
+    const int64_t totalSeconds{static_cast<int64_t>(epoch.load(std::memory_order_acquire) - time(nullptr))};
     const int64_t clamped{std::clamp<int64_t>(totalSeconds, 0LL, (99LL * 60LL) + 59LL)};
     const uint8_t relMinutes{static_cast<uint8_t>(clamped / 60LL)};
     const uint8_t relSeconds{static_cast<uint8_t>(clamped % 60LL)};
@@ -137,35 +132,50 @@ void CountdownMode::onReceive(JsonObjectConst payload, std::string_view source)
     static_cast<void>(source);
     if (payload["time"].is<uint32_t>())
     {
-        epoch = (std::chrono::system_clock::now() + std::chrono::seconds(payload["time"].as<uint32_t>()))
-                    .time_since_epoch()
-                    .count();
+        epoch.store(time(nullptr) + static_cast<time_t>(payload["time"].as<uint32_t>()), std::memory_order_release);
         tick = true;
         transmit();
     }
-    else if (payload["timestamp"].is<const char *>())
+    else if (payload["timestamp"].is<std::string_view>())
     {
-        const std::chrono::time_point<std::chrono::system_clock> now{std::chrono::system_clock::now()};
-        const time_t timer{std::chrono::system_clock::to_time_t(now)};
-        tm local{};
-        if (localtime_r(&timer, &local) != nullptr)
+        const std::string_view value{payload["timestamp"].as<std::string_view>()};
+        const char *const end{value.data() + value.size()};
+        int hour{0};
+        int minute{0};
+        int second{0};
+        const auto [hourEnd, hourErr]{std::from_chars(value.data(), end, hour)};
+        if (hourErr != std::errc{} || hourEnd == end || *hourEnd != ':' || hour < 0 || hour >= 24)
         {
-            std::istringstream stream{payload["timestamp"].as<const char *>()};
-            if (stream >> std::get_time(&local, "%T"))
+            return;
+        }
+        const auto [minEnd, minErr]{std::from_chars(hourEnd + 1, end, minute)};
+        if (minErr != std::errc{} || minEnd == end || *minEnd != ':' || minute < 0 || minute >= 60)
+        {
+            return;
+        }
+        const auto [secEnd, secErr]{std::from_chars(minEnd + 1, end, second)};
+        if (secErr != std::errc{} || secEnd != end || second < 0 || second >= 60)
+        {
+            return;
+        }
+        const time_t now{time(nullptr)};
+        tm local{};
+        if (localtime_r(&now, &local) != nullptr)
+        {
+            local.tm_hour = hour;
+            local.tm_min = minute;
+            local.tm_sec = second;
+            local.tm_isdst = -1;
+            time_t target{mktime(&local)};
+            if (target < now)
             {
+                ++local.tm_mday;
                 local.tm_isdst = -1;
-                std::chrono::time_point<std::chrono::system_clock> target{
-                    std::chrono::system_clock::from_time_t(mktime(&local))};
-                if (target < now)
-                {
-                    ++local.tm_mday;
-                    local.tm_isdst = -1;
-                    target = std::chrono::system_clock::from_time_t(mktime(&local));
-                }
-                epoch = target.time_since_epoch().count();
-                tick = true;
-                transmit();
+                target = mktime(&local);
             }
+            epoch.store(target, std::memory_order_release);
+            tick = true;
+            transmit();
         }
     }
 }
@@ -185,16 +195,15 @@ void CountdownMode::startTimer()
  */
 void CountdownMode::transmit()
 {
-    const std::chrono::system_clock::time_point target{
-        std::chrono::system_clock::duration{static_cast<std::chrono::system_clock::rep>(epoch)}};
-    const time_t timer{std::chrono::system_clock::to_time_t(std::max(target, std::chrono::system_clock::now()))};
+    const time_t timer{std::max(epoch.load(std::memory_order_acquire), time(nullptr))};
     tm local{};
     if (localtime_r(&timer, &local) != nullptr)
     {
-        std::array<char, 9U> buffer{};
-        const size_t length{strftime(buffer.data(), buffer.size(), "%T", &local)};
+        std::array<char, 8U> buffer{};
+        const auto [end, _]{std::format_to_n(
+            buffer.data(), buffer.size(), "{:02d}:{:02d}:{:02d}", local.tm_hour, local.tm_min, local.tm_sec)};
         JsonDocument doc{};
-        doc["timestamp"].set(std::string_view(buffer.data(), std::min(buffer.size(), length)));
+        doc["timestamp"].set(std::string_view(buffer.data(), static_cast<size_t>(end - buffer.data())));
         DeviceService::transmit(doc.as<JsonObjectConst>(), name);
     }
 }

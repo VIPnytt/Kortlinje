@@ -1,6 +1,6 @@
 #pragma once
 
-#include "fonts/SmallFont.h"
+#include "fonts/KortlinjeFont.h"
 #include "handlers/TextHandler.h"
 #include "modules/ExtensionModule.h"
 #include "services/DisplayService.h"
@@ -41,7 +41,7 @@ private:
 
     repeating_timer timer{};
 
-    static inline std::string fontName{SmallFont::name};
+    static inline std::string fontName{KortlinjeFont::name};
     static inline std::string message{};
 
     std::array<uint8_t, Display::grid::bytes> frame{};

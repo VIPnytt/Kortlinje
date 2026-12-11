@@ -5,9 +5,9 @@
 #include "services/ModesService.h"
 
 #include <algorithm>
-#include <api/Common.h>
 #include <cmath>
 #include <numbers>
+#include <pico/rand.h>
 
 BreakoutMode::~BreakoutMode() { ModesService::cancelAlarm(alarmId); }
 
@@ -30,7 +30,7 @@ void BreakoutMode::handle()
     if (x == Display::grid::maxX - 1U)
     {
         now = time(nullptr);
-        if (localtime_r(&now, &local) != nullptr && (minute != local.tm_min || hour != local.tm_hour))
+        if (localtime_r(&now, &local) != nullptr && minute != local.tm_min)
         {
             hour = local.tm_hour;
             minute = local.tm_min;
@@ -49,7 +49,7 @@ void BreakoutMode::handle()
     if (x == Display::grid::maxX - 1U && stepX > 0)
     {
         stepX = -1;
-        stepY = (static_cast<float>(random(101L)) * 1e-2F) -
+        stepY = (static_cast<float>(get_rand_32() % 101U) * 1e-2F) -
                 (static_cast<float>(y) * (1.F / static_cast<float>(Display::grid::maxY)));
         interval = static_cast<int64_t>(static_cast<float>(0b1U << 16U) * sqrtf(1.F + (stepY * stepY)));
     }

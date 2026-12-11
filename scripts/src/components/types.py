@@ -70,6 +70,10 @@ class Node:
         """Return the path string representation of the node."""
         raise NotImplementedError
 
+    def has_builder(self) -> bool:
+        """Check whether the node has an associated SCons builder."""
+        raise NotImplementedError
+
     def srcnode(self) -> "Node":
         """Return the original source node corresponding to this variant-dir node."""
         raise NotImplementedError
@@ -246,6 +250,24 @@ class Environment:
 
         Returns:
             str: The formatted string representation of the environment or selected variables.
+        """
+        raise NotImplementedError
+
+    def ElfToBin(
+        self,
+        target: str | Node | collections.abc.Sequence[str | Node],
+        source: str | Node | collections.abc.Sequence[str | Node],
+        **kwargs: typing.Any,
+    ) -> list[Node]:
+        """Convert an ELF executable into a raw binary (.bin) file.
+
+        Parameters:
+            target (str | Node | collections.abc.Sequence[str | Node]): Output binary path(s) or node(s).
+            source (str | Node | collections.abc.Sequence[str | Node]): Input ELF file path(s) or node(s).
+            **kwargs (typing.Any): Optional construction variable overrides.
+
+        Returns:
+            list[Node]: The generated binary file node(s).
         """
         raise NotImplementedError
 

@@ -31,14 +31,17 @@ import {
 import { name as ExtensionPlaylistName, receiver as ExtensionPlaylistReceiver } from "./Playlist";
 
 export const name = "WebSocket";
-export const WebSocketUrl = `ws://${DEVICE_HOSTNAME}.local:81/ws`;
+export const WebSocketUrl = `ws://${DEVICE_HOSTNAME}.local/ws`;
 
 export const WebSocketWS = createReconnectingWS(
-  `ws://${import.meta.env.PROD ? location.hostname : `${DEVICE_HOSTNAME}.local`}:81/ws`,
+  `ws://${import.meta.env.PROD ? location.hostname : `${DEVICE_HOSTNAME}.local`}/ws`,
 );
 WebSocketWS.addEventListener("open", (ev) => {
   if (ev.target instanceof WebSocket) {
     ev.target.binaryType = "arraybuffer";
+    const view = new DataView(new ArrayBuffer(8));
+    view.setBigInt64(0, BigInt(Math.round(Date.now() / 1e3)), true);
+    ev.target.send(view);
   }
 });
 

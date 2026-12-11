@@ -2,6 +2,8 @@
 
 #include "modules/ExtensionModule.h"
 
+#include <cstddef>
+#include <cstdint>
 #include <pico/time.h>
 #include <string>
 #include <string_view>
@@ -10,9 +12,6 @@
 class PlaylistExtension final : public ExtensionModule
 {
 private:
-    static constexpr const char *schedulePath{"/playlist.json"};
-    static constexpr const char *scheduleTempPath{"/playlist.tmp"};
-
     struct Item
     {
         uint16_t duration{0U};

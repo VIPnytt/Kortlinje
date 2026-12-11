@@ -4,11 +4,10 @@
 #include "constants/secrets.h"
 #include "modules/ExtensionModule.h"
 
-#include <WiFiClass.h>
-#include <WiFiClient.h>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <lwip/tcp.h>
 #include <meta>
 #include <pico/time.h>
 #include <string>
@@ -18,8 +17,6 @@ extern "C"
 {
 #include <lwmqtt.h>
 }
-
-class WiFiClient;
 
 class MqttExtension final : public ExtensionModule
 {
@@ -39,6 +36,25 @@ public:
     [[nodiscard]] static bool isConnected();
 
 private:
+    struct Socket
+    {
+        enum class State : uint8_t
+        {
+            Closed,
+            Resolving,
+            Connecting,
+            Connected,
+            Failed,
+        };
+
+        State state;
+        tcp_pcb *pcb;
+        pbuf *rxHead;
+        uint16_t rxOffset;
+        ip_addr_t remoteIp;
+        bool peerClosed;
+    };
+
     static constexpr std::string_view availabilityTopic{
         std::define_static_string(std::string{topicPrefix} + "availability")};
     static constexpr std::string_view commandTopic{std::define_static_string(std::string{topicPrefix} + "+/set")};
@@ -55,18 +71,26 @@ private:
     static inline uint64_t commandTimer{0ULL};
     static inline uint64_t keepAliveTimer{0ULL};
 
+    static inline absolute_time_t connectDeadline{};
+
     static inline lwmqtt_client_t client{};
 
-    static inline WiFiClient net{};
+    static inline Socket net{};
 
     static void closeConnection();
     static void discover();
+    static void onDnsFound(const char *hostname, const ip_addr_t *ipaddr, void *arg);
     static void onMessage(lwmqtt_client_t *mqttClient, void *reference, lwmqtt_string_t topicString,
                           lwmqtt_message_t message);
+    static void onTcpErr(void *arg, err_t err);
     static void onTimerSet(void *reference, uint32_t timeoutMs);
+    static void startTcpConnect();
 
     [[nodiscard]] static bool publishMessage(std::string_view topic, std::string_view payload, bool retained,
                                              lwmqtt_qos_t qos);
+
+    [[nodiscard]] static err_t onTcpConnected(void *arg, tcp_pcb *tpcb, err_t err);
+    [[nodiscard]] static err_t onTcpRecv(void *arg, tcp_pcb *tpcb, pbuf *p, err_t err);
 
     [[nodiscard]] static int32_t onTimerGet(void *reference);
 

@@ -13,9 +13,6 @@
 #include "services/ModesService.h"
 
 #include <ArduinoJson.h>
-#include <LittleFS.h>
-#include <RP2040Support.h>
-#include <algorithm>
 #include <meta>
 #include <string>
 #include <utility>
@@ -24,8 +21,7 @@
 void PlaylistExtension::begin()
 {
     loadSchedule();
-    if (!std::ranges::contains(DeviceService::resetAbnormalities, rp2040.getResetReason()) &&
-        ConfigHandler::get(name, "playing", playing) && playing)
+    if (!DeviceService::isAbnormalReset() && ConfigHandler::get(name, "playing", playing) && playing)
     {
         step = 0U;
         advance();
@@ -98,13 +94,11 @@ bool PlaylistExtension::isPlaying() { return playing; }
 void PlaylistExtension::loadSchedule()
 {
     schedule.clear();
-    File file{LittleFS.open(schedulePath, "r")};
-    if (file)
+    std::string json{};
+    if (ConfigHandler::get(name, "schedule", json))
     {
         JsonDocument doc{};
-        const DeserializationError error{deserializeJson(doc, file)};
-        file.close();
-        if (error == DeserializationError::Code::Ok && doc.is<JsonArrayConst>())
+        if (deserializeJson(doc, json) == DeserializationError::Code::Ok && doc.is<JsonArrayConst>())
         {
             for (const JsonVariantConst item : doc.as<JsonArrayConst>())
             {
@@ -195,23 +189,18 @@ void PlaylistExtension::onReceive(JsonObjectConst payload, std::string_view sour
 
 void PlaylistExtension::saveSchedule()
 {
-    File file{LittleFS.open(scheduleTempPath, "w")};
-    if (!file)
-    {
-        return;
-    }
     JsonDocument doc{};
     JsonArray array{doc.to<JsonArray>()};
     for (const Item &item : schedule)
     {
         JsonObject entry{array.add<JsonObject>()};
-        entry["mode"].set(item.mode);
         entry["duration"].set(item.duration);
+        entry["mode"].set(item.mode);
     }
-    serializeJson(doc, file);
-    file.close();
-    LittleFS.remove(schedulePath);
-    LittleFS.rename(scheduleTempPath, schedulePath);
+    std::string json{};
+    json.reserve(measureJson(doc));
+    serializeJson(doc, json);
+    ConfigHandler::set(name, "schedule", json);
 }
 
 void PlaylistExtension::setPlay(bool play)

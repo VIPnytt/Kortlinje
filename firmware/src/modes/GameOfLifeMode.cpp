@@ -4,8 +4,8 @@
 #include "services/ModesService.h"
 
 #include <algorithm>
-#include <api/Common.h>
 #include <array>
+#include <pico/rand.h>
 
 void GameOfLifeMode::begin()
 {
@@ -29,8 +29,8 @@ void GameOfLifeMode::handle()
     }
     for (uint8_t idx{active}; idx < static_cast<uint8_t>(Display::grid::pixels / (0b1U << 4U)); ++idx)
     {
-        grid[random(1L, static_cast<long>(Display::grid::maxX)) +
-             (random(1L, static_cast<long>(Display::grid::maxY)) * Display::grid::columns)] = true;
+        grid[(1U + (get_rand_32() % (Display::grid::maxX - 1U))) +
+             ((1U + (get_rand_32() % (Display::grid::maxY - 1U))) * Display::grid::columns)] = true;
     }
     active = 0U;
     for (uint8_t x{0U}; x < Display::grid::columns; ++x)

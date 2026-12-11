@@ -9,22 +9,17 @@
 #include "services/WebServerService.h"
 
 #include <ArduinoJson.h>
-#include <RP2040Support.h>
 #include <atomic>
+#include <cstdint>
 #include <list>
 #include <pico/time.h>
 #include <string>
+#include <string_view>
 
 class DeviceService final : public ServiceModule
 {
 public:
     static constexpr std::string_view name{"Device"};
-
-    static constexpr std::array<RP2040::resetReason_t, 3U> resetAbnormalities{
-        RP2040::resetReason_t::BROWNOUT_RESET,
-        RP2040::resetReason_t::GLITCH_RESET,
-        RP2040::resetReason_t::WDT_RESET,
-    };
 
     explicit DeviceService() : ServiceModule(name) {};
 
@@ -36,6 +31,8 @@ public:
     static void onHomeAssistant(JsonDocument &discovery, std::string_view unique);
     static void receive(JsonObjectConst payload, std::string_view source, std::string_view destination);
     static void transmit(JsonObjectConst payload, std::string_view source, bool retain = true);
+
+    [[nodiscard]] static bool isAbnormalReset();
 
     [[nodiscard]] static float readVsys();
 
@@ -49,8 +46,9 @@ private:
         bool retain{true};
     };
 
-    static constexpr uint8_t samples{(0b1U << 16U) / (0b1U << ADC_RESOLUTION)};
+    static constexpr uint8_t samples{(0b1U << 16U) / (0b1U << 12U)};
 
+    static inline bool abnormalReset{false};
     volatile bool sensorsPending{true};
 
     float temperature{0.F};
@@ -58,6 +56,7 @@ private:
     float voltage{0.F};
 
     std::atomic<bool> alive{false};
+    std::atomic<bool> ready{false};
 
     static inline std::atomic<bool> transmitPending{false};
 

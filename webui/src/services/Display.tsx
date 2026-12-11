@@ -20,7 +20,7 @@ const [_getSymbolPm, setSymbolPm] = createSignal<boolean>(false);
 const [_getSymbolAlarm1, setSymbolAlarm1] = createSignal<boolean>(false);
 const [_getSymbolAlarm2, setSymbolAlarm2] = createSignal<boolean>(false);
 const [_getSymbolSnooze, setSymbolSnooze] = createSignal<boolean>(false);
-const [_getSymbolStatus, setSymbolStatus] = createSignal<boolean>(false);
+const [_getSymbolAux, setSymbolAux] = createSignal<boolean>(false);
 
 export const DisplayPower = getPower;
 export const DisplayPowerSet = setPower;
@@ -43,7 +43,7 @@ export const receiverBinary = (buffer: ArrayBuffer) => {
   setSymbolAlarm1(getBit(DisplayPixels + 2));
   setSymbolSnooze(getBit(DisplayPixels + 3));
   setSymbolAlarm2(getBit(DisplayPixels + 4));
-  setSymbolStatus(getBit(DisplayPixels + 5));
+  setSymbolAux(getBit(DisplayPixels + 5));
 };
 
 export const MainPreview: Component = () => (
@@ -66,6 +66,20 @@ export const MainSleep: Component = () => (
 );
 
 export const Sidebar: Component = () => {
+  const BRIGHTNESS_DUTIES = [1, 2, 4, 10, 11, 12, 13, 14] as const;
+  const BRIGHTNESS_KEYS = new Set([
+    "ArrowLeft",
+    "ArrowDown",
+    "ArrowRight",
+    "ArrowUp",
+    "Home",
+    "End",
+  ]);
+
+  const brightnessDuty = () => BRIGHTNESS_DUTIES[getBrightness() - 1] ?? BRIGHTNESS_DUTIES[0];
+  const brightnessPercent = () =>
+    Math.round((brightnessDuty() / BRIGHTNESS_DUTIES[BRIGHTNESS_DUTIES.length - 1]) * 100);
+
   const handleBrightness = (value: number, send: boolean = true) => {
     setBrightness(value);
     if (send) {
@@ -76,6 +90,36 @@ export const Sidebar: Component = () => {
           },
         }),
       );
+    }
+  };
+
+  const handleBrightnessInput = (e: InputEvent & { currentTarget: HTMLInputElement }) => {
+    const level = nearestLevel(e.currentTarget.valueAsNumber);
+    e.currentTarget.value = String(BRIGHTNESS_DUTIES[level - 1]);
+    handleBrightness(level, false);
+  };
+
+  const handleBrightnessKeyDown = (e: KeyboardEvent) => {
+    if (!BRIGHTNESS_KEYS.has(e.key)) {
+      return;
+    }
+    e.preventDefault();
+    const current = getBrightness() || 1;
+    const next =
+      e.key === "Home"
+        ? 1
+        : e.key === "End"
+          ? BRIGHTNESS_DUTIES.length
+          : Math.min(
+              BRIGHTNESS_DUTIES.length,
+              Math.max(1, current + (e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : -1)),
+            );
+    handleBrightness(next, false);
+  };
+
+  const handleBrightnessKeyUp = (e: KeyboardEvent) => {
+    if (BRIGHTNESS_KEYS.has(e.key)) {
+      handleBrightness(getBrightness());
     }
   };
 
@@ -91,6 +135,19 @@ export const Sidebar: Component = () => {
     );
   };
 
+  const nearestLevel = (duty: number): number => {
+    let bestIndex = 0;
+    let bestDistance = Math.abs(duty - BRIGHTNESS_DUTIES[0]);
+    for (let i = 1; i < BRIGHTNESS_DUTIES.length; ++i) {
+      const distance = Math.abs(duty - BRIGHTNESS_DUTIES[i]);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = i;
+      }
+    }
+    return bestIndex + 1;
+  };
+
   return (
     <SidebarSection title={name}>
       <div class="space-y-3">
@@ -102,20 +159,18 @@ export const Sidebar: Component = () => {
           >
             <Icon path={mdiPower} />
           </button>
-          <Tooltip
-            text={`Brightness ${
-              Math.floor((([1, 2, 4, 10, 11, 12, 13, 14][getBrightness() - 1] - 1) / 13) * 99) + 1
-            } %`}
-          >
+          <Tooltip text={`Brightness ${brightnessPercent()} %`}>
             <input
+              aria-valuetext={`${brightnessPercent()} %`}
               class="w-full"
-              max="8"
-              min="1"
-              onInput={(e) => handleBrightness(e.currentTarget.valueAsNumber, false)}
-              onKeyUp={() => handleBrightness(getBrightness())}
+              max={BRIGHTNESS_DUTIES[BRIGHTNESS_DUTIES.length - 1]}
+              min="0"
+              onInput={handleBrightnessInput}
+              onKeyDown={handleBrightnessKeyDown}
+              onKeyUp={handleBrightnessKeyUp}
               onPointerUp={() => handleBrightness(getBrightness())}
               type="range"
-              value={getBrightness()}
+              value={brightnessDuty()}
             />
           </Tooltip>
         </div>

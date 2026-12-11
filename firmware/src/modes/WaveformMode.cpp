@@ -8,7 +8,7 @@
 void WaveformMode::begin() { static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 16U), &onTimer)); }
 
 /**
- * @brief Shifts existing columns left and appends a new wave sample on the right edge.
+ * @brief Advances the ring buffer by one column and updates only changed pixels.
  */
 void WaveformMode::handle()
 {
@@ -17,33 +17,42 @@ void WaveformMode::handle()
         return;
     }
     tick = false;
-    for (uint8_t x{0U}; x < Display::grid::maxX; ++x)
+    const float amp{baseAmp + (ampDrift * sinf(ampPhase))};
+    const float freq{baseFreq + (freqDrift * sinf(freqPhase))};
+    const float yFloat{centerY + (amp * sinf(wavePhase))};
+    uint8_t prevY{history[head]};
+    history[head] = static_cast<uint8_t>(std::clamp<int>(lroundf(yFloat), 0, static_cast<int>(Display::grid::maxY)));
+    if (++head == Display::grid::columns)
     {
-        for (uint8_t y{0U}; y < Display::grid::rows; ++y)
+        head = 0U;
+    }
+    uint8_t idx{head};
+    for (uint8_t x{0U}; x < Display::grid::columns; ++x)
+    {
+        const uint8_t nextY{history[idx]};
+        if (prevY != nextY)
         {
-            DisplayService::setPixel(x, y, DisplayService::getPixel(x + 1U, y));
+            if (prevY < Display::grid::rows)
+            {
+                DisplayService::setPixel(x, prevY, false);
+            }
+            DisplayService::setPixel(x, nextY, true);
+            prevY = nextY;
+        }
+        if (++idx == Display::grid::columns)
+        {
+            idx = 0U;
         }
     }
-    DisplayService::fillColumn(Display::grid::maxX, false);
-    renderColumn(Display::grid::maxX);
+    ampPhase = wrapPhase(ampPhase + 5.3e-2F);
+    freqPhase = wrapPhase(freqPhase + 3.7e-2F);
+    wavePhase = wrapPhase(wavePhase + freq);
 }
 
 bool __time_critical_func(WaveformMode::onTimer)(repeating_timer *rt)
 {
     static_cast<WaveformMode *>(rt->user_data)->tick = true;
     return true;
-}
-
-void WaveformMode::renderColumn(uint8_t x)
-{
-    const float amp{baseAmp + (ampDrift * sinf(ampPhase))};
-    const float freq{baseFreq + (freqDrift * sinf(freqPhase))};
-    const float yFloat{centerY + (amp * sinf(wavePhase))};
-    const uint8_t y{static_cast<uint8_t>(std::clamp<int>(lroundf(yFloat), 0, static_cast<int>(Display::grid::maxY)))};
-    DisplayService::setPixel(x, y, true);
-    wavePhase = wrapPhase(wavePhase + freq);
-    ampPhase = wrapPhase(ampPhase + .053F);
-    freqPhase = wrapPhase(freqPhase + .037F);
 }
 
 float WaveformMode::wrapPhase(float phase) { return phase >= twoPi ? phase - twoPi : phase; }

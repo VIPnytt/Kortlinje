@@ -12,7 +12,9 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstring>
+#include <hardware/clocks.h>
 #include <hardware/dma.h>
 #include <hardware/irq.h>
 #include <hardware/sync.h>
@@ -27,9 +29,6 @@ constexpr uint offset{0U};
 
 void DisplayService::begin()
 {
-#ifdef PIN_LED
-    pinMode(PIN_LED, PinMode::OUTPUT_2MA);
-#endif // PIN_LED
     pio_add_program_at_offset(pio0, &display_program, Display::offset);
     irq_set_exclusive_handler(irq_num_rp2350::DMA_IRQ_0, &onIrq);
     irq_set_enabled(irq_num_rp2350::DMA_IRQ_0, true);
@@ -43,7 +42,7 @@ void DisplayService::begin()
         sm_config_set_set_pins(&pio, sda[chip], 1U);
         sm_config_set_out_shift(&pio, true, true, 9U);
         sm_config_set_fifo_join(&pio, pio_fifo_join::PIO_FIFO_JOIN_TX);
-        sm_config_set_clkdiv_int_frac8(&pio, static_cast<uint32_t>(F_CPU) / 4'000'000UL, 0U);
+        sm_config_set_clkdiv_int_frac8(&pio, clock_get_hz(clock_num_rp2350::clk_sys) / 4'000'000U, 0U);
         pio_gpio_init(pio0, sclk[chip]);
         pio_gpio_init(pio0, sda[chip]);
         gpio_set_drive_strength(sclk[chip], gpio_drive_strength::GPIO_DRIVE_STRENGTH_2MA);
@@ -72,63 +71,62 @@ void DisplayService::begin()
     flush();
 }
 
-void DisplayService::handle()
+void DisplayService::handle0()
 {
-    if (pending)
+    if (pending.exchange(false, std::memory_order_acquire))
     {
         transmit();
-        pending = false;
     }
 }
 
 void DisplayService::drawCircleOutline(float x, float y, float radius, bool lit)
 {
     const float radiusSq{radius * radius};
-    for (size_t _x{static_cast<size_t>(max(0.F, ceilf(x - radius)))};
-         _x <= min(Display::grid::maxX, static_cast<unsigned int>(floorf(x + radius)));
+    for (size_t _x{static_cast<size_t>(std::max(0.F, std::ceilf(x - radius)))};
+         _x <= std::min<size_t>(Display::grid::maxX, static_cast<size_t>(std::floorf(x + radius)));
          ++_x)
     {
         const float xDistance{static_cast<float>(_x) - x};
-        const float yDistance{sqrtf(max(0.F, radiusSq - (xDistance * xDistance)))};
-        const int top{static_cast<int>(ceilf(y - yDistance))};
-        for (int _y{max(0, top - 1)}; _y <= min(static_cast<int>(Display::grid::maxY), top + 1); ++_y)
+        const float yDistance{std::sqrtf(std::max(0.F, radiusSq - (xDistance * xDistance)))};
+        const int top{static_cast<int>(std::ceilf(y - yDistance))};
+        for (int _y{std::max(0, top - 1)}; _y <= std::min(static_cast<int>(Display::grid::maxY), top + 1); ++_y)
         {
             const float _yDistance{static_cast<float>(_y) - y};
-            if (fabsf((xDistance * xDistance) + (_yDistance * _yDistance) - radiusSq) < radius)
+            if (std::fabsf((xDistance * xDistance) + (_yDistance * _yDistance) - radiusSq) < radius)
             {
                 setBit(_x + (static_cast<size_t>(_y) * Display::grid::columns), lit);
             }
         }
-        const int bottom{static_cast<int>(floorf(y + yDistance))};
-        for (int _y{max(0, bottom - 1)}; _y <= min(static_cast<int>(Display::grid::maxY), bottom + 1); ++_y)
+        const int bottom{static_cast<int>(std::floorf(y + yDistance))};
+        for (int _y{std::max(0, bottom - 1)}; _y <= std::min(static_cast<int>(Display::grid::maxY), bottom + 1); ++_y)
         {
             const float _dy{static_cast<float>(_y) - y};
-            if (fabsf((xDistance * xDistance) + (_dy * _dy) - radiusSq) < radius)
+            if (std::fabsf((xDistance * xDistance) + (_dy * _dy) - radiusSq) < radius)
             {
                 setBit(_x + (static_cast<size_t>(_y) * Display::grid::columns), lit);
             }
         }
     }
-    for (size_t _y{static_cast<size_t>(max(0.F, ceilf(y - radius)))};
-         _y <= min(Display::grid::maxY, static_cast<unsigned int>(floorf(y + radius)));
+    for (size_t _y{static_cast<size_t>(std::max(0.F, std::ceilf(y - radius)))};
+         _y <= std::min<size_t>(Display::grid::maxY, static_cast<size_t>(std::floorf(y + radius)));
          ++_y)
     {
         const float yDistance{static_cast<float>(_y) - y};
-        const float xDistance{sqrtf(max(0.F, radiusSq - (yDistance * yDistance)))};
-        const int left{static_cast<int>(ceilf(x - xDistance))};
-        for (int _x{max(0, left - 1)}; _x <= min(static_cast<int>(Display::grid::maxX), left + 1); ++_x)
+        const float xDistance{std::sqrtf(std::max(0.F, radiusSq - (yDistance * yDistance)))};
+        const int left{static_cast<int>(std::ceilf(x - xDistance))};
+        for (int _x{std::max(0, left - 1)}; _x <= std::min(static_cast<int>(Display::grid::maxX), left + 1); ++_x)
         {
             const float _xDistance{static_cast<float>(_x) - x};
-            if (fabsf((_xDistance * _xDistance) + (yDistance * yDistance) - radiusSq) < radius)
+            if (std::fabsf((_xDistance * _xDistance) + (yDistance * yDistance) - radiusSq) < radius)
             {
                 setBit(static_cast<size_t>(_x) + (_y * Display::grid::columns), lit);
             }
         }
-        const int right{static_cast<int>(floorf(x + xDistance))};
-        for (int _x{max(0, right - 1)}; _x <= min(static_cast<int>(Display::grid::maxX), right + 1); ++_x)
+        const int right{static_cast<int>(std::floorf(x + xDistance))};
+        for (int _x{std::max(0, right - 1)}; _x <= std::min(static_cast<int>(Display::grid::maxX), right + 1); ++_x)
         {
             const float _xDistance{static_cast<float>(_x) - x};
-            if (fabsf((_xDistance * _xDistance) + (yDistance * yDistance) - radiusSq) < radius)
+            if (std::fabsf((_xDistance * _xDistance) + (yDistance * yDistance) - radiusSq) < radius)
             {
                 setBit(static_cast<size_t>(_x) + (_y * Display::grid::columns), lit);
             }
@@ -140,15 +138,15 @@ void DisplayService::drawCircleOutline(float x, float y, float radius, bool lit)
 void DisplayService::drawCircleSolid(float x, float y, float radius, bool lit)
 {
     const float radiusSq{radius * radius};
-    for (size_t _y{static_cast<size_t>(max(0.F, ceilf(y - radius)))};
-         _y <= min(Display::grid::maxY, static_cast<unsigned int>(floorf(y + radius)));
+    for (size_t _y{static_cast<size_t>(std::max(0.F, std::ceilf(y - radius)))};
+         _y <= std::min<size_t>(Display::grid::maxY, static_cast<size_t>(std::floorf(y + radius)));
          ++_y)
     {
         const float yDistance{static_cast<float>(_y) - y};
-        const float xDistance{sqrtf(max(0.F, radiusSq - (yDistance * yDistance)))};
-        const size_t minX{static_cast<size_t>(max(0.F, ceilf(x - xDistance)))};
+        const float xDistance{std::sqrtf(std::max(0.F, radiusSq - (yDistance * yDistance)))};
+        const size_t minX{static_cast<size_t>(std::max(0.F, std::ceilf(x - xDistance)))};
         fillBits(minX + (_y * Display::grid::columns),
-                 min<size_t>(Display::grid::maxX, static_cast<size_t>(floorf(x + xDistance))) - minX + 1U,
+                 std::min<size_t>(Display::grid::maxX, static_cast<size_t>(std::floorf(x + xDistance))) - minX + 1U,
                  lit);
     }
     render = true;
@@ -253,7 +251,7 @@ void DisplayService::fillRows(size_t minY, size_t rows, bool lit)
 
 void DisplayService::flush()
 {
-    if (!power || !render.load(std::memory_order_relaxed))
+    if (!power.load(std::memory_order_acquire) || !render.load(std::memory_order_relaxed))
     {
         return;
     }
@@ -384,7 +382,7 @@ bool DisplayService::getPixel(uint8_t x, uint8_t y)
 
 bool DisplayService::getPixel(Symbol symbol) { return getPixel(static_cast<size_t>(symbol) + Display::grid::pixels); }
 
-bool DisplayService::getPower() { return power; }
+bool DisplayService::getPower() { return power.load(std::memory_order_acquire); }
 
 void DisplayService::invertFrame()
 {
@@ -467,11 +465,13 @@ void DisplayService::onHomeAssistant(JsonDocument &discovery, std::string_view u
     constexpr std::string_view modesStateTopic{
         std::define_static_string(std::string{MqttExtension::topicPrefix} + ModesService::name)};
     JsonObject component{discovery[HomeAssistant::Abbreviations::components][id].to<JsonObject>()};
-    component[HomeAssistant::Abbreviations::brightness_command_template].set(R"({"brightness":{{value}}})");
+    component[HomeAssistant::Abbreviations::brightness_command_template].set(
+        R"({"brightness":{{[1,1,2,2,3,3,3,3,4,4,4,5,6,7,8][value|int]}}})");
     component[HomeAssistant::Abbreviations::brightness_command_topic].set(displayCommandTopic);
-    component[HomeAssistant::Abbreviations::brightness_scale].set(8U);
+    component[HomeAssistant::Abbreviations::brightness_scale].set(14U);
     component[HomeAssistant::Abbreviations::brightness_state_topic].set(displayStateTopic);
-    component[HomeAssistant::Abbreviations::brightness_value_template].set("{{value_json.brightness}}");
+    component[HomeAssistant::Abbreviations::brightness_value_template].set(
+        "{{[1,2,4,10,11,12,13,14][value_json.brightness-1]}}");
     component[HomeAssistant::Abbreviations::command_topic].set(displayCommandTopic);
     component[HomeAssistant::Abbreviations::effect_command_template].set(R"({"mode":"{{value}}"})");
     component[HomeAssistant::Abbreviations::effect_command_topic].set(
@@ -532,7 +532,7 @@ void DisplayService::setBrightness(Brightness _brightness, bool wake)
 {
     if (_brightness == brightness)
     {
-        if (wake && !power)
+        if (wake && !power.load(std::memory_order_relaxed))
         {
             setPower(true);
         }
@@ -541,9 +541,9 @@ void DisplayService::setBrightness(Brightness _brightness, bool wake)
     brightness = _brightness;
     if (wake)
     {
-        power = true;
+        power.store(true, std::memory_order_release);
     }
-    if (power)
+    if (power.load(std::memory_order_relaxed))
     {
         pendingCommand.store(static_cast<uint16_t>((0b1000'1000U | static_cast<uint16_t>(brightness)) << 1U),
                              std::memory_order_release);
@@ -553,7 +553,7 @@ void DisplayService::setBrightness(Brightness _brightness, bool wake)
     {
         ConfigHandler::set(name, "brightness", brightness);
     }
-    pending = true;
+    pending.store(true, std::memory_order_release);
 }
 
 void DisplayService::setFrame(std::span<const uint8_t, Display::grid::bytes> _frame)
@@ -585,32 +585,26 @@ void DisplayService::setPixel(Symbol symbol, bool lit)
     }
     setBit(idx, lit);
     render = true;
-#ifdef PIN_LED
-    if (symbol == Symbol::STATUS)
-    {
-        digitalWrite(PIN_LED, lit ? PinStatus::HIGH : PinStatus::LOW);
-    }
-#endif // PIN_LED
 }
 
 void DisplayService::setPower(bool enable)
 {
-    if (enable == power)
+    if (enable == power.load(std::memory_order_relaxed))
     {
         return;
     }
-    power = enable;
+    power.store(enable, std::memory_order_release);
     pendingCommand.store(
-        static_cast<uint16_t>(power ? (0b1000'1000U | static_cast<uint16_t>(brightness)) << 1U : 0b1000'0000U << 1U),
+        static_cast<uint16_t>(enable ? (0b1000'1000U | static_cast<uint16_t>(brightness)) << 1U : 0b1000'0000U << 1U),
         std::memory_order_release);
     hw_set_bits(&dma_hw->irq_ctrl[Display::irq0].intf, cmdMask);
-    pending = true;
+    pending.store(true, std::memory_order_release);
 }
 
 void DisplayService::transmit()
 {
     JsonDocument doc{};
     doc["brightness"].set(static_cast<uint8_t>(brightness) + 1U);
-    doc["power"].set(power);
+    doc["power"].set(power.load(std::memory_order_relaxed));
     DeviceService::transmit(doc.as<JsonObjectConst>(), name);
 }

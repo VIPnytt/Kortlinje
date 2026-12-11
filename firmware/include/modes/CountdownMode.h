@@ -2,8 +2,9 @@
 
 #include "modules/ModeModule.h"
 
-#include <chrono>
+#include <atomic>
 #include <cstdint>
+#include <ctime>
 #include <pico/time.h>
 #include <string_view>
 
@@ -18,7 +19,7 @@ private:
     uint8_t minutes{0U};
     uint8_t seconds{0U};
 
-    static inline volatile std::chrono::system_clock::rep epoch{};
+    static inline std::atomic<time_t> epoch{0};
 
     void startTimer();
     void transmit();

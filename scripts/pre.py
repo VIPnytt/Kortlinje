@@ -17,7 +17,7 @@ def main() -> None:
 
     The function synchronizes the scripts dependencies, cleans the project for
     clean targets, and otherwise executes the Kortlinje workflow. It returns
-    without action for the ``erase``, ``menuconfig``, and ``size`` targets.
+    without action for the ``erase`` and ``size`` targets.
     """
     targets = typing.cast("list[str]", globals()["COMMAND_LINE_TARGETS"])
     if not {

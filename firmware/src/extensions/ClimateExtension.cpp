@@ -10,6 +10,7 @@
 #include "services/DeviceService.h"
 
 #include <bit>
+#include <hardware/clocks.h>
 #include <hardware/irq.h>
 #include <hardware/pio.h>
 #include <meta>
@@ -34,7 +35,7 @@ void ClimateExtension::begin()
     sm_config_set_in_pins(&config, Kortlinje::pin::climate_pdm);
     sm_config_set_jmp_pin(&config, Kortlinje::pin::climate_pdm);
     sm_config_set_in_shift(&config, false, false, 32U);
-    sm_config_set_clkdiv_int_frac8(&config, static_cast<uint32_t>(F_CPU) / 29'510U, 0U);
+    sm_config_set_clkdiv_int_frac8(&config, clock_get_hz(clock_num_rp2350::clk_sys) / 29'510U, 0U);
     pio_gpio_init(pio1, Kortlinje::pin::climate_en);
     pio_gpio_init(pio1, Kortlinje::pin::climate_pdm);
     gpio_pull_down(Kortlinje::pin::climate_pdm);

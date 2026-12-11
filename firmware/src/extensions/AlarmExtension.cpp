@@ -8,8 +8,8 @@
 #include "services/DeviceService.h"
 #include "services/DisplayService.h"
 
-#include <algorithm>
 #include <charconv>
+#include <hardware/clocks.h>
 #include <hardware/sync.h>
 #include <string>
 #include <time.h>
@@ -32,7 +32,7 @@ void AlarmExtension::begin()
     sm_config_set_sideset_pins(&config, Kortlinje::pin::audio_buzzer);
     sm_config_set_out_pins(&config, Kortlinje::pin::audio_buzzer, 1U);
     sm_config_set_out_shift(&config, true, false, 16U);
-    sm_config_set_clkdiv_int_frac8(&config, static_cast<uint32_t>(F_CPU) / (0b1U << 13U), 0U);
+    sm_config_set_clkdiv_int_frac8(&config, clock_get_hz(clock_num_rp2350::clk_sys) / (0b1U << 13U), 0U);
     pio_gpio_init(pio2, Kortlinje::pin::audio_buzzer);
     gpio_disable_pulls(Kortlinje::pin::audio_buzzer);
     gpio_set_drive_strength(Kortlinje::pin::audio_buzzer, gpio_drive_strength::GPIO_DRIVE_STRENGTH_2MA);
@@ -54,11 +54,15 @@ void AlarmExtension::begin()
         alarm2.minute = static_cast<uint8_t>((blob >> 12U) & 0x3FU);
         alarm1.armed = ((blob >> 11U) & 0x1U) != 0U;
         alarm2.armed = ((blob >> 23U) & 0x1U) != 0U;
-        if (alarm1.armed || alarm2.armed)
+        if (alarm1.armed)
         {
-            reschedule();
-            DisplayService::setPixel(DisplayService::Symbol::ALARM1, alarm1.armed);
-            DisplayService::setPixel(DisplayService::Symbol::ALARM2, alarm2.armed);
+            schedule(alarm1);
+            DisplayService::setPixel(DisplayService::Symbol::ALARM1, true);
+        }
+        if (alarm2.armed)
+        {
+            schedule(alarm2);
+            DisplayService::setPixel(DisplayService::Symbol::ALARM2, true);
         }
     }
 }
@@ -69,11 +73,6 @@ void AlarmExtension::handle()
     {
         pending = false;
         transmit();
-    }
-    else if (timeout)
-    {
-        timeout = false;
-        dismiss();
     }
     if (const bool requested{beepRequested}; requested != lastBeepRequested)
     {
@@ -202,28 +201,29 @@ void AlarmExtension::save()
     ConfigHandler::set(name, "alarms", data);
 }
 
-void AlarmExtension::cancelTimer()
+void __time_critical_func(AlarmExtension::cancel)(volatile alarm_id_t &id)
 {
-    const alarm_id_t _alarmId{alarmId};
-    if (_alarmId > 0)
+    const alarm_id_t _id{id};
+    if (_id > 0)
     {
-        alarmId = 0;
-        cancel_alarm(_alarmId);
+        id = 0;
+        cancel_alarm(_id);
     }
 }
 
 void AlarmExtension::dismiss()
 {
-    cancelTimer();
+    const uint32_t irqStatus{save_and_disable_interrupts()};
+    cancel(activeId);
     beeping = false;
     pio_sm_set_enabled(pio2, Alarm::sm1, false);
     pio_sm_exec(pio2, Alarm::sm1, pio_encode_mov(pio_src_dest::pio_pins, pio_src_dest::pio_null));
     state = State::IDLE;
-    reschedule();
+    restore_interrupts(irqStatus);
     DisplayService::setPixel(DisplayService::Symbol::SNOOZE, false);
 }
 
-time_t AlarmExtension::getEpoch(time_t now, AlarmTime config)
+time_t AlarmExtension::getEpoch(time_t now, const AlarmTime &config)
 {
     struct tm timeInfo{};
     localtime_r(&now, &timeInfo);
@@ -282,32 +282,31 @@ void AlarmExtension::onReceive(JsonObjectConst payload, std::string_view source)
     }
 }
 
-int64_t __time_critical_func(AlarmExtension::onAlarm)(alarm_id_t id, void *user_data)
+int64_t __time_critical_func(AlarmExtension::onActive)(alarm_id_t id, void *user_data)
 {
     static_cast<void>(id);
     static_cast<void>(user_data);
-    alarmId = 0;
+    activeId = 0;
     if (state == State::RINGING)
     {
+        beeping = false;
         pio_sm_set_enabled(pio2, Alarm::sm1, false);
         pio_sm_exec(pio2, Alarm::sm1, pio_encode_mov(pio_src_dest::pio_pins, pio_src_dest::pio_null));
-        timeout = true;
+        state = State::IDLE;
     }
-    else
+    else if (state == State::SNOOZED)
     {
-        state = State::RINGING;
-        if (!beeping)
-        {
-            pio_sm_clkdiv_restart(pio2, Alarm::sm1);
-            pio_sm_exec(pio2, Alarm::sm1, pio_encode_jmp(Alarm::offset));
-            pio_sm_set_enabled(pio2, Alarm::sm1, true);
-        }
-        beeping = false;
-        DisplayService::setPixel(DisplayService::Symbol::SNOOZE, false);
-        DisplayService::setPower(true);
-        alarmId = add_alarm_in_us(0b1ULL << 30U, &onAlarm, nullptr, true);
+        ring();
     }
     return 0LL;
+}
+
+int64_t __time_critical_func(AlarmExtension::onSchedule)(alarm_id_t id, void *user_data)
+{
+    static_cast<void>(id);
+    static_cast<void>(user_data);
+    ring();
+    return -86'400'000'000LL;
 }
 
 std::optional<std::pair<uint8_t, uint8_t>> AlarmExtension::parseTime(std::string_view value)
@@ -330,34 +329,41 @@ std::optional<std::pair<uint8_t, uint8_t>> AlarmExtension::parseTime(std::string
 
 void AlarmExtension::reschedule()
 {
-    if (state != State::IDLE)
+    schedule(alarm1);
+    schedule(alarm2);
+}
+
+void __time_critical_func(AlarmExtension::ring)()
+{
+    cancel(activeId);
+    if (state != State::RINGING && !beeping)
     {
-        return;
+        pio_sm_clkdiv_restart(pio2, Alarm::sm1);
+        pio_sm_exec(pio2, Alarm::sm1, pio_encode_jmp(Alarm::offset));
+        pio_sm_set_enabled(pio2, Alarm::sm1, true);
     }
-    cancelTimer();
-    if (!alarm1.armed && !alarm2.armed)
+    beeping = false;
+    state = State::RINGING;
+    DisplayService::setPixel(DisplayService::Symbol::SNOOZE, false);
+    DisplayService::setPower(true);
+    const alarm_id_t _id{add_alarm_in_us(0b1ULL << 30U, &onActive, nullptr, true)};
+    activeId = (_id > 0) ? _id : 0;
+}
+
+void AlarmExtension::schedule(AlarmTime &alarm)
+{
+    cancel(alarm.id);
+    if (!alarm.armed)
     {
         return;
     }
     const time_t now{time(nullptr)};
-    const time_t _epoch1{alarm1.armed ? getEpoch(now, alarm1) : 0LL};
-    const time_t _epoch2{alarm2.armed ? getEpoch(now, alarm2) : 0LL};
-    time_t epoch{0LL};
-    if (_epoch1 > 0LL && _epoch2 > 0LL)
-    {
-        epoch = min(_epoch1, _epoch2);
-    }
-    else if (_epoch1 > 0LL)
-    {
-        epoch = _epoch1;
-    }
-    else if (_epoch2 > 0LL)
-    {
-        epoch = _epoch2;
-    }
+    const time_t epoch{getEpoch(now, alarm)};
     if (epoch > now)
     {
-        alarmId = add_alarm_in_us(static_cast<uint64_t>(epoch - now) * 1'000'000ULL, &onAlarm, nullptr, true);
+        const alarm_id_t _id{
+            add_alarm_in_us(static_cast<uint64_t>(epoch - now) * 1'000'000ULL, &onSchedule, nullptr, true)};
+        alarm.id = (_id > 0) ? _id : 0;
     }
 }
 
@@ -368,7 +374,7 @@ void AlarmExtension::setArming1(bool arm)
         return;
     }
     alarm1.armed = arm;
-    reschedule();
+    schedule(alarm1);
     DisplayService::setPixel(DisplayService::Symbol::ALARM1, alarm1.armed);
     save();
     pending = true;
@@ -381,7 +387,7 @@ void AlarmExtension::setArming2(bool arm)
         return;
     }
     alarm2.armed = arm;
-    reschedule();
+    schedule(alarm2);
     DisplayService::setPixel(DisplayService::Symbol::ALARM2, alarm2.armed);
     save();
     pending = true;
@@ -397,7 +403,10 @@ void AlarmExtension::setTime1(uint8_t hour, uint8_t minute)
     }
     alarm1.hour = hour;
     alarm1.minute = minute;
-    reschedule();
+    if (alarm1.armed)
+    {
+        schedule(alarm1);
+    }
     save();
     pending = true;
 }
@@ -410,22 +419,29 @@ void AlarmExtension::setTime2(uint8_t hour, uint8_t minute)
     }
     alarm2.hour = hour;
     alarm2.minute = minute;
-    reschedule();
+    if (alarm2.armed)
+    {
+        schedule(alarm2);
+    }
     save();
     pending = true;
 }
 
 void AlarmExtension::snooze()
 {
+    const uint32_t irqStatus{save_and_disable_interrupts()};
     if (state != State::RINGING)
     {
+        restore_interrupts(irqStatus);
         return;
     }
-    cancelTimer();
+    cancel(activeId);
     pio_sm_set_enabled(pio2, Alarm::sm1, false);
     pio_sm_exec(pio2, Alarm::sm1, pio_encode_mov(pio_src_dest::pio_pins, pio_src_dest::pio_null));
-    alarmId = add_alarm_in_us(0b1ULL << 29U, &onAlarm, nullptr, true);
+    const alarm_id_t _id{add_alarm_in_us(0b1ULL << 29U, &onActive, nullptr, true)};
+    activeId = (_id > 0) ? _id : 0;
     state = State::SNOOZED;
+    restore_interrupts(irqStatus);
     DisplayService::setPixel(DisplayService::Symbol::SNOOZE, true);
 }
 

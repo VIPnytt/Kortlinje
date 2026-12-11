@@ -5,9 +5,10 @@
 #include "services/DisplayService.h"
 #include "services/ModesService.h"
 
-#include <Arduino.h>
+#include <algorithm>
 #include <hardware/adc.h>
 #include <hardware/irq.h>
+#include <iterator>
 #include <pico/platform.h>
 
 namespace Button
@@ -24,7 +25,7 @@ void ButtonExtension::begin()
     adc_init();
     adc_gpio_init(Kortlinje::pin::button_rear);
     adc_gpio_init(Kortlinje::pin::button_top);
-    adc_select_input(Kortlinje::pin::button_rear - __FIRSTANALOGGPIO);
+    adc_select_input(rear.input);
     adc_fifo_setup(true, true, 1U, false, false);
     adc_set_clkdiv(Button::divider);
     dma_channel_config_t config{dma_channel_get_default_config(Button::dma15)};
@@ -119,13 +120,13 @@ void __time_critical_func(ButtonExtension::onIrq)()
         }
     }
     active = (active == &rear) ? &top : &rear;
-    adc_select_input(active->pin - __FIRSTANALOGGPIO);
+    adc_select_input(active->input);
     dma_channel_set_trans_count(Button::dma15, Button::bursts, true);
 }
 
 void ButtonExtension::releaseAdc()
 {
-    adc_select_input(active->pin - __FIRSTANALOGGPIO);
+    adc_select_input(active->input);
     adc_fifo_setup(true, true, 1U, false, false);
     adc_fifo_drain();
     adc_set_clkdiv(Button::divider);
@@ -221,10 +222,10 @@ void ButtonExtension::minus()
         DisplayService::setPower(true);
         return;
     }
-    const auto brightness{static_cast<uint8_t>(DisplayService::getBrightness())};
-    if (brightness != 0U)
+    const auto it{std::ranges::lower_bound(steps, DisplayService::getBrightness())};
+    if (it != steps.begin())
     {
-        DisplayService::setBrightness(static_cast<DisplayService::Brightness>(brightness - 1U));
+        DisplayService::setBrightness(*std::prev(it));
     }
 }
 
@@ -235,11 +236,10 @@ void ButtonExtension::plus()
         DisplayService::setPower(true);
         return;
     }
-    const DisplayService::Brightness _brightness{DisplayService::getBrightness()};
-    if (_brightness != DisplayService::Brightness::DUTY14)
+    const auto it{std::ranges::upper_bound(steps, DisplayService::getBrightness())};
+    if (it != steps.end())
     {
-        DisplayService::setBrightness(
-            static_cast<DisplayService::Brightness>(static_cast<unsigned int>(_brightness) + 1U));
+        DisplayService::setBrightness(*it);
     }
 }
 

@@ -28,7 +28,7 @@ import {
 import { name as ModeWeatherName, Sidebar as ModeWeatherSidebar } from "../modes/Weather";
 import { SidebarSection, SidebarSectionSecondary, WebServerPath } from "../services/WebServer";
 import { MainSecondary as DeviceMainSecondary } from "./Device";
-import { MainPreview as DisplayMainPreview, DisplayPowerSet } from "./Display";
+import { MainPreview as DisplayMainPreview } from "./Display";
 
 export const name = "Modes";
 

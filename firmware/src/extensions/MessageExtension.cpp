@@ -17,7 +17,7 @@ void MessageExtension::begin()
     ConfigHandler::get(name, "repeat", repeat);
     if (!std::ranges::contains(FontsService::getCollection(), fontName))
     {
-        fontName = SmallFont::name;
+        fontName = KortlinjeFont::name;
     }
     pending = true;
 }

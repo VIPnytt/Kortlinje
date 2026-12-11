@@ -39,12 +39,12 @@
 #include "services/DeviceService.h"
 #include "services/DisplayService.h"
 
-#include <RP2040Support.h>
+#include <ArduinoJson.h>
+#include <algorithm>
 #include <array>
-#include <hardware/timer.h>
 #include <memory>
 #include <meta>
-#include <pico/time.h>
+#include <pico/rand.h>
 #include <string>
 #include <utility>
 
@@ -56,15 +56,14 @@ void ModesService::configure()
 void ModesService::begin()
 {
     std::string _name{};
-    if (!std::ranges::contains(DeviceService::resetAbnormalities, rp2040.getResetReason()) &&
-        ConfigHandler::get(name, "mode", _name))
+    if (!DeviceService::isAbnormalReset() && ConfigHandler::get(name, "mode", _name))
     {
         setMode(_name);
     }
     if (mode == nullptr)
     {
         const std::span<const std::string_view> collection{getCollection()};
-        setMode(collection[static_cast<size_t>(random(static_cast<long>(collection.size())))]);
+        setMode(collection[static_cast<size_t>(get_rand_32() % collection.size())]);
     }
 }
 
@@ -88,7 +87,7 @@ void ModesService::handle()
         {
             pending = false;
             scheduled = true;
-            PlaylistExtension::setPlay(false);
+            stopPlaylist.store(true, std::memory_order_release);
             DisplayService::fillFrame(false);
             const SmallFont font{};
             TextHandler(mode->name, font).draw();
@@ -102,7 +101,7 @@ void ModesService::handle()
                 scheduled = false;
                 tick = false;
                 mode->begin();
-                ConfigHandler::set(name, "mode", mode->name);
+                pendingSave.store(mode->name.data(), std::memory_order_release);
                 transmit();
             }
         }
@@ -112,6 +111,18 @@ void ModesService::handle()
         }
     }
     busy = false;
+}
+
+void ModesService::handle0()
+{
+    if (stopPlaylist.exchange(false, std::memory_order_acq_rel))
+    {
+        PlaylistExtension::setPlay(false);
+    }
+    if (const char *modeName{pendingSave.exchange(nullptr, std::memory_order_acq_rel)}; modeName != nullptr)
+    {
+        ConfigHandler::set(name, "mode", std::string_view{modeName});
+    }
 }
 
 alarm_id_t ModesService::addAlarm(uint64_t us, alarm_callback_t callback)

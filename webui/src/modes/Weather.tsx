@@ -24,7 +24,7 @@ export const Sidebar: Component = () => {
     WebSocketWS.send(
       JSON.stringify({
         [name]: {
-          provider: getProvider(),
+          provider: provider,
         },
       }),
     );

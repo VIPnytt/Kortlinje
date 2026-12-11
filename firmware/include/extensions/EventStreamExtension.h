@@ -1,24 +1,25 @@
 #pragma once
 
 #include "modules/ExtensionModule.h"
+#include "services/WebServerService.h"
 
 #include <ArduinoJson.h>
-#include <WebServer.h>
-#include <WiFiClient.h>
 #include <array>
+#include <string>
 #include <string_view>
 
 class EventStreamExtension final : public ExtensionModule
 {
 private:
-    static inline std::array<WiFiClient, 4U> clients{};
+    static inline std::array<WebServerService::RawSocket, 2U> clients{};
 
-    static void writeEvent(WiFiClient &client, std::string_view event, std::string_view json);
+    static void closeSocket(WebServerService::RawSocket &slot);
+    static void formatEvent(std::string &out, std::string_view event, JsonObjectConst payload);
+    static void onGet(WebServerService::Request &request);
+    static void onTcpErr(void *arg, err_t err);
+    static void writeEvent(WebServerService::RawSocket &slot, std::string_view frame);
 
-    [[nodiscard]] static bool drainHeaders(WiFiClient &client);
-
-    [[nodiscard]] static WebServer::ClientFuture onHook(const String &method, const String &url, WiFiClient *client,
-                                                        WebServer::ContentTypeFunction);
+    [[nodiscard]] static err_t onTcpRecv(void *arg, tcp_pcb *tpcb, pbuf *p, err_t err);
 
 public:
     static constexpr std::string_view name{"Event stream"};

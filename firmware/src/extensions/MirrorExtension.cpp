@@ -36,7 +36,7 @@ void MirrorExtension::handle()
         };
         render = false;
         std::ranges::copy(DisplayService::getFrame(), ddp.begin() + 10U);
-        if (udp.write(ddp.data(), ddp.size()) != ddp.size())
+        if (!send(ddp))
         {
             ++interval;
             render = true;
@@ -46,32 +46,6 @@ void MirrorExtension::handle()
 }
 
 bool MirrorExtension::isStreaming() const { return streaming; }
-
-/**
- * @brief Enables or disables UDP broadcast mirroring on DDP port 4048.
- *
- * @param stream True to start mirroring, false to stop.
- */
-void MirrorExtension::setStream(bool stream)
-{
-    if (stream == streaming)
-    {
-        return;
-    }
-    if (stream && udp.connect(&addr, 4'048U))
-    {
-        streaming = true;
-        render = true;
-        tick = true;
-    }
-    else
-    {
-        udp.close();
-        streaming = false;
-        tick = false;
-    }
-    transmit();
-}
 
 int64_t __time_critical_func(MirrorExtension::onAlarm)(alarm_id_t id, void *user_data)
 {
@@ -133,8 +107,64 @@ void MirrorExtension::onTransmit(JsonObjectConst payload, std::string_view sourc
             static_cast<uint8_t>((Display::grid::bytes >> 8U) & 0xFFU),
             static_cast<uint8_t>(Display::grid::bytes & 0xFFU),
         };
-        udp.write(ddp.data(), ddp.size());
+        static_cast<void>(send(ddp));
     }
+}
+
+bool MirrorExtension::send(std::span<const uint8_t> data)
+{
+    if (pcb == nullptr)
+    {
+        return false;
+    }
+    const auto length{static_cast<uint16_t>(data.size())};
+    pbuf *p{pbuf_alloc(pbuf_layer::PBUF_TRANSPORT, length, pbuf_type::PBUF_RAM)};
+    if (p == nullptr)
+    {
+        return false;
+    }
+    const bool ok{pbuf_take(p, data.data(), length) == err_enum_t::ERR_OK && udp_send(pcb, p) == err_enum_t::ERR_OK};
+    pbuf_free(p);
+    return ok;
+}
+
+/**
+ * @brief Enables or disables UDP broadcast mirroring on DDP port 4048.
+ *
+ * @param stream True to start mirroring, false to stop.
+ */
+void MirrorExtension::setStream(bool stream)
+{
+    if (stream == streaming)
+    {
+        return;
+    }
+    if (stream)
+    {
+        pcb = udp_new_ip_type(lwip_ip_addr_type::IPADDR_TYPE_V4);
+        if (pcb != nullptr)
+        {
+            ip_set_option(pcb, SOF_BROADCAST);
+            if (udp_connect(pcb, &addr, 4'048U) == err_enum_t::ERR_OK)
+            {
+                streaming = true;
+                render = true;
+                tick = true;
+                transmit();
+                return;
+            }
+            udp_remove(pcb);
+            pcb = nullptr;
+        }
+    }
+    else if (pcb != nullptr)
+    {
+        udp_remove(pcb);
+        pcb = nullptr;
+    }
+    streaming = false;
+    tick = false;
+    transmit();
 }
 
 void MirrorExtension::transmit()

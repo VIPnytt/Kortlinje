@@ -63,7 +63,7 @@ export const MainThird: Component = () => {
             },
       }),
     );
-    toast("Connecting to Wi-Fi...", 60e3);
+    toast("Connecting to Wi-Fi...", 6e4);
   };
 
   return (

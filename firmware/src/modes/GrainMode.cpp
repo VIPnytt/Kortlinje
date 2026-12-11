@@ -3,7 +3,7 @@
 #include "services/DisplayService.h"
 #include "services/ModesService.h"
 
-#include <api/Common.h>
+#include <pico/rand.h>
 
 void GrainMode::begin() { static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 8U), &onTimer)); }
 
@@ -12,7 +12,7 @@ void GrainMode::handle()
     if (tick)
     {
         tick = false;
-        const size_t idx{static_cast<size_t>(random(static_cast<long>(Display::grid::pixels)))};
+        const size_t idx{static_cast<size_t>(get_rand_32() % Display::grid::pixels)};
         DisplayService::setPixel(idx, !DisplayService::getPixel(idx));
     }
 }

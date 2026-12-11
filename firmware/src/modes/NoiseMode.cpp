@@ -2,7 +2,7 @@
 
 #include "services/ModesService.h"
 
-#include <api/Common.h>
+#include <pico/rand.h>
 
 void NoiseMode::begin()
 {
@@ -21,7 +21,7 @@ void NoiseMode::handle()
     }
     tick = false;
     DisplayService::setPixel(*it, false);
-    *it = static_cast<size_t>(random(static_cast<long>(Display::grid::pixels)));
+    *it = static_cast<size_t>(get_rand_32() % Display::grid::pixels);
     DisplayService::setPixel(*it, true);
     if (++it == dots.end())
     {

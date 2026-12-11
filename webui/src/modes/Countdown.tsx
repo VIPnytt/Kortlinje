@@ -51,7 +51,7 @@ const event = (action: string) => {
   switch (action) {
     case "done":
       clearCountdown();
-      toast(`${name} ended`, 60e3);
+      toast(`${name} ended`, 6e4);
       break;
   }
 };

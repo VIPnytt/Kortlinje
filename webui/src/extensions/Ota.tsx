@@ -23,7 +23,7 @@ export const MainThird: Component = () => (
 );
 
 /**
- * Renders PlatformIO espota setup instructions for the configured board and hostname.
+ * Renders PlatformIO OTA setup instructions for the configured board and hostname.
  */
 const MainComponent: Component = () => (
   <div class="space-y-3 p-5">
@@ -48,7 +48,7 @@ const MainComponent: Component = () => (
             <br />
             board = {ARDUINO_VARIANT}
             <br />
-            upload_protocol = espota
+            upload_protocol = custom
           </div>
         </div>
       </div>

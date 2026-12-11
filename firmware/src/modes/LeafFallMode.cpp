@@ -2,7 +2,7 @@
 
 #include "services/ModesService.h"
 
-#include <api/Common.h>
+#include <pico/rand.h>
 
 /**
  * @brief Initializes leaf coordinates and renders the initial frame.
@@ -14,8 +14,8 @@ void LeafFallMode::begin()
     {
         do
         {
-            leaf.x = static_cast<uint8_t>(random(static_cast<long>(Display::grid::columns)));
-            leaf.y = static_cast<uint8_t>(random(static_cast<long>(Display::grid::rows)));
+            leaf.x = static_cast<uint8_t>(get_rand_32() % Display::grid::columns);
+            leaf.y = static_cast<uint8_t>(get_rand_32() % Display::grid::rows);
         } while (DisplayService::getPixel(leaf.x, leaf.y));
         DisplayService::setPixel(leaf.x, leaf.y, true);
     }
@@ -34,7 +34,7 @@ void LeafFallMode::handle()
     tick = false;
     for (Leaf &leaf : leaves)
     {
-        if (random(static_cast<long>(0b1U << 3U)) == 0L)
+        if ((get_rand_32() % (0b1U << 3U)) == 0U)
         {
             if (leaf.y >= Display::grid::maxY)
             {
@@ -42,7 +42,7 @@ void LeafFallMode::handle()
                 leaf.y = 0U;
                 do
                 {
-                    leaf.x = static_cast<uint8_t>(random(static_cast<long>(Display::grid::columns)));
+                    leaf.x = static_cast<uint8_t>(get_rand_32() % Display::grid::columns);
                 } while (DisplayService::getPixel(leaf.x, leaf.y));
                 DisplayService::setPixel(leaf.x, leaf.y, true);
             }
@@ -50,12 +50,12 @@ void LeafFallMode::handle()
             {
                 uint8_t nextX{leaf.x};
                 uint8_t nextY{leaf.y};
-                const long dir{random(static_cast<long>(0b1U << 2U))};
-                if (dir == 0 && leaf.x != 0U)
+                const uint32_t dir{get_rand_32() % (0b1U << 2U)};
+                if (dir == 0U && leaf.x != 0U)
                 {
                     --nextX;
                 }
-                else if (dir == 1 && leaf.x < Display::grid::maxX)
+                else if (dir == 1U && leaf.x < Display::grid::maxX)
                 {
                     ++nextX;
                 }

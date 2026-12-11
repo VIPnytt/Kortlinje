@@ -5,20 +5,16 @@
 #include "constants/secrets.h"
 #include "extensions/MqttExtension.h"
 #include "fonts/KortlinjeFont.h"
-#include "fonts/SmallFont.h"
 #include "handlers/BitmapHandler.h"
-#include "handlers/CertificateHandler.h"
 #include "handlers/ConfigHandler.h"
+#include "handlers/HttpHandler.h"
 #include "handlers/TextHandler.h"
-#include "middlewares/WeatherMiddleware.h"
+#include "services/ConnectivityService.h"
 #include "services/DeviceService.h"
 #include "services/DisplayService.h"
 #include "services/ModesService.h"
 
 #include <ArduinoJson.h>
-#include <HTTPClient.h>
-#include <WiFi.h>
-#include <WiFiClientSecure.h>
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -28,103 +24,134 @@
 #include <utility>
 #include <vector>
 
-WeatherMode::~WeatherMode() { cancelAlarm(); }
-
 void WeatherMode::begin()
 {
+    if (provider.load(std::memory_order_acquire) != nullptr)
+    {
+        return;
+    }
+    const Provider *selected{nullptr};
     std::string _provider{};
     if (ConfigHandler::get(name, "provider", _provider))
     {
-        setProvider(_provider);
+        selected = findProvider(_provider);
     }
-    if (provider == nullptr)
+    if (selected == nullptr)
     {
-        setProvider(providers[0U].name);
+        selected = &providers[0U];
+    }
+    const Provider *expected{nullptr};
+    if (provider.compare_exchange_strong(expected, selected, std::memory_order_acq_rel))
+    {
+        transmit(selected->name);
     }
 }
 
 void WeatherMode::handle()
 {
-    if (!tick || !WiFi.isConnected())
+    if (const Provider *const _provider{provider.load(std::memory_order_acquire)}; _provider != activeProvider)
+    {
+        activeProvider = _provider;
+        if (activeProvider == nullptr)
+        {
+            return;
+        }
+        urls = activeProvider->urls;
+        tick = true;
+        static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 29U), &onTimer));
+    }
+    if (!tick)
     {
         return;
     }
     tick = false;
-    if (urls.empty())
+    if (urls.empty() || !ConnectivityService::isConnected())
     {
         return;
     }
     std::vector<char> body{};
-    const int status{fetch(urls.back(), body)};
+    const int status{HttpHandler::get(urls.back(), body, "application/json")};
+    if (provider.load(std::memory_order_acquire) != activeProvider)
+    {
+        return;
+    }
     if (status == 200)
     {
-        if (provider->parse({body.data(), body.size()}, condition, temperature) && condition.has_value() &&
-            temperature.has_value())
+        if (const auto result{activeProvider->parse({body.data(), body.size()})}; result.has_value())
         {
-            draw();
-            transmit();
-            schedule(0b1ULL << 29U);
+            const auto [condition, temperature]{result.value()};
+            draw(condition, temperature);
             return;
         }
-        urls.pop_back();
+        urls = urls.first(urls.size() - 1U);
     }
     else if (status >= 400 && status < 500 && status != 408 && status != 429)
     {
-        urls.pop_back();
+        urls = urls.first(urls.size() - 1U);
     }
     else
     {
-        schedule(0b1ULL << 26U);
         return;
     }
-    if (!urls.empty())
+    if (urls.empty())
     {
-        schedule(0b1ULL << 20U);
+        ModesService::cancelTimer();
+    }
+    else
+    {
+        tick = true;
     }
 }
 
-void WeatherMode::cancelAlarm()
+void WeatherMode::draw(Condition condition, int16_t temperature)
 {
-    const alarm_id_t _alarmId{alarmId};
-    if (_alarmId > 0)
-    {
-        alarmId = 0;
-        ModesService::cancelAlarm(_alarmId);
-    }
-    tick = false;
-}
-
-void WeatherMode::draw()
-{
-    const BitmapHandler bitmap(getSign(condition.value()));
-    const KortlinjeFont font;
+    const BitmapHandler bitmap(getSign(condition));
+    const KortlinjeFont font{};
     if constexpr (Kortlinje::device::temperature_unit == "K")
     {
-        const TextHandler text(std::format("{}", temperature.value()), font);
+        const TextHandler text(std::format("{}K", temperature), font);
         const uint16_t textWidth{text.getWidth()};
         const uint8_t marginsX{
-            static_cast<uint8_t>(max(0U, Display::grid::columns - bitmap.getWidth() - textWidth) / 3U)};
+            static_cast<uint8_t>(std::max(0,
+                                          static_cast<int>(Display::grid::columns) -
+                                              static_cast<int>(bitmap.getWidth()) - static_cast<int>(textWidth)) /
+                                 3)};
         DisplayService::fillFrame(false);
         bitmap.draw(marginsX);
         text.draw(Display::grid::maxX - textWidth - marginsX);
     }
     else
     {
-        const TextHandler text(std::format("{}°", temperature.value()), font);
+        const TextHandler text(std::format("{}°", temperature), font);
         const uint16_t textWidth{text.getWidth()};
         const uint8_t marginsX{
-            static_cast<uint8_t>(max(0U, Display::grid::columns - bitmap.getWidth() - textWidth) / 3U)};
+            static_cast<uint8_t>(std::max(0,
+                                          static_cast<int>(Display::grid::columns) -
+                                              static_cast<int>(bitmap.getWidth()) - static_cast<int>(textWidth)) /
+                                 3)};
         DisplayService::fillFrame(false);
         bitmap.draw(marginsX);
         text.draw(Display::grid::maxX - textWidth - marginsX);
     }
+}
+
+const WeatherMode::Provider *WeatherMode::findProvider(std::string_view providerName)
+{
+    for (const Provider &entry : providers)
+    {
+        if (entry.name == providerName)
+        {
+            return &entry;
+        }
+    }
+    return nullptr;
 }
 
 consteval std::string WeatherMode::formatCoordinate(float value)
 {
-    const bool negative{value < 0.0F};
+    const bool negative{value < 0.F};
     const double absVal{negative ? -static_cast<double>(value) : static_cast<double>(value)};
-    const uint64_t scaled{static_cast<uint64_t>((absVal * 10'000.0) + 0.5)};
+    const uint64_t scaled{static_cast<uint64_t>((absVal * 1e4) + 5e-1)};
     std::string out{};
     if (negative && scaled != 0U)
     {
@@ -140,34 +167,6 @@ consteval std::string WeatherMode::formatCoordinate(float value)
     out.push_back(static_cast<char>('0' + ((frac / 10U) % 10U)));
     out.push_back(static_cast<char>('0' + (frac % 10U)));
     return out;
-}
-
-int WeatherMode::fetch(const char *url, std::vector<char> &body)
-{
-    BearSSL::WiFiClientSecure secure{};
-    secure.setTrustAnchors(&CertificateHandler::list());
-    HTTPClient http{};
-    http.setUserAgent(std::define_static_string(std::string{"Kortlinje/"} + Kortlinje::version +
-                                                " (RP2350; +https://github.com/VIPnytt/Kortlinje)"));
-    if (!http.begin(secure, url))
-    {
-        return -1;
-    }
-    http.addHeader("Accept", "application/json");
-    http.addHeader("Accept-Encoding", "identity");
-    const int status{http.GET()};
-    if (status == 200)
-    {
-        const int length{http.getSize()};
-        if (length > 0)
-        {
-            body.reserve(static_cast<size_t>(length));
-        }
-        WeatherMiddleware writer(body);
-        http.writeToStream(&writer);
-    }
-    http.end();
-    return status;
 }
 
 template <typename T>
@@ -209,15 +208,6 @@ std::span<const uint16_t> WeatherMode::getSign(Condition cond)
     return {};
 }
 
-int64_t __time_critical_func(WeatherMode::onAlarm)(alarm_id_t id, void *user_data)
-{
-    static_cast<void>(id);
-    auto *self{static_cast<WeatherMode *>(user_data)};
-    self->alarmId = 0;
-    self->tick = true;
-    return 0LL;
-}
-
 /**
  * @brief Registers the weather provider selector with Home Assistant.
  *
@@ -237,7 +227,7 @@ void WeatherMode::onHomeAssistant(JsonDocument &discovery, std::string_view uniq
     component[HomeAssistant::Abbreviations::icon].set("mdi:weather-partly-cloudy");
     component[HomeAssistant::Abbreviations::name].set(std::define_static_string(std::string{name} + " provider"));
     JsonArray options{component[HomeAssistant::Abbreviations::options].to<JsonArray>()};
-    for (const Provider _provider : providers)
+    for (const Provider &_provider : providers)
     {
         options.add(_provider.name);
     }
@@ -256,7 +246,13 @@ void WeatherMode::onReceive(JsonObjectConst payload, std::string_view source)
     }
 }
 
-bool WeatherMode::parseOpenMeteo(std::string_view body, std::optional<Condition> &cond, std::optional<int16_t> &temp)
+bool __time_critical_func(WeatherMode::onTimer)(repeating_timer_t *rt)
+{
+    static_cast<WeatherMode *>(rt->user_data)->tick = true;
+    return true;
+}
+
+std::optional<std::pair<WeatherMode::Condition, int16_t>> WeatherMode::parseOpenMeteo(std::string_view body)
 {
     static constexpr std::array<uint8_t, 1U> codesClear{0U};
     static constexpr std::array<uint8_t, 1U> codesCloudy{3U};
@@ -282,21 +278,25 @@ bool WeatherMode::parseOpenMeteo(std::string_view body, std::optional<Condition>
     if (deserializeJson(doc, body, DeserializationOption::Filter(filter)) == DeserializationError::Code::Ok &&
         doc["current"]["temperature_2m"].is<float>() && doc["current"]["weather_code"].is<uint8_t>())
     {
-        cond = getCondition<uint8_t>(doc["current"]["weather_code"].as<uint8_t>(), codesets);
-        if constexpr (Kortlinje::device::temperature_unit == "°C" || Kortlinje::device::temperature_unit == "°F")
+        if (const std::optional<Condition> cond{getCondition(doc["current"]["weather_code"].as<uint8_t>(), codesets)};
+            cond.has_value())
         {
-            temp = static_cast<int16_t>(lroundf(doc["current"]["temperature_2m"].as<float>()));
+            if constexpr (Kortlinje::device::temperature_unit == "K")
+            {
+                return std::pair{cond.value(),
+                                 static_cast<int16_t>(lroundf(273.15F + doc["current"]["temperature_2m"].as<float>()))};
+            }
+            else
+            {
+                return std::pair{cond.value(),
+                                 static_cast<int16_t>(lroundf(doc["current"]["temperature_2m"].as<float>()))};
+            }
         }
-        else
-        {
-            temp = static_cast<int16_t>(lroundf(273.15F + doc["current"]["temperature_2m"].as<float>()));
-        }
-        return true;
     }
-    return false;
+    return std::nullopt;
 }
 
-bool WeatherMode::parseWttrIn(std::string_view body, std::optional<Condition> &cond, std::optional<int16_t> &temp)
+std::optional<std::pair<WeatherMode::Condition, int16_t>> WeatherMode::parseWttrIn(std::string_view body)
 {
     static constexpr std::array<uint16_t, 1U> codesClear{113U};
     static constexpr std::array<uint16_t, 2U> codesCloudy{119U, 122U};
@@ -351,25 +351,29 @@ bool WeatherMode::parseWttrIn(std::string_view body, std::optional<Condition> &c
             .is<std::string_view>() &&
         doc["current_condition"][0U]["weatherCode"].is<std::string_view>())
     {
-        cond = getCondition<uint16_t>(doc["current_condition"][0U]["weatherCode"].as<uint16_t>(), codesets);
-        if constexpr (Kortlinje::device::temperature_unit == "°C")
+        if (const std::optional<Condition> cond{
+                getCondition(doc["current_condition"][0U]["weatherCode"].as<uint16_t>(), codesets)};
+            cond.has_value())
         {
-            temp = doc["current_condition"][0U]["temp_C"].as<int16_t>();
+            if constexpr (Kortlinje::device::temperature_unit == "°C")
+            {
+                return std::pair{cond.value(), doc["current_condition"][0U]["temp_C"].as<int16_t>()};
+            }
+            else if constexpr (Kortlinje::device::temperature_unit == "°F")
+            {
+                return std::pair{cond.value(), doc["current_condition"][0U]["temp_F"].as<int16_t>()};
+            }
+            else
+            {
+                return std::pair{cond.value(),
+                                 static_cast<int16_t>(273 + doc["current_condition"][0U]["temp_C"].as<int>())};
+            }
         }
-        else if constexpr (Kortlinje::device::temperature_unit == "°F")
-        {
-            temp = doc["current_condition"][0U]["temp_F"].as<int16_t>();
-        }
-        else
-        {
-            temp = static_cast<int16_t>(273 + doc["current_condition"][0U]["temp_C"].as<int>());
-        }
-        return true;
     }
-    return false;
+    return std::nullopt;
 }
 
-bool WeatherMode::parseYr(std::string_view body, std::optional<Condition> &cond, std::optional<int16_t> &temp)
+std::optional<std::pair<WeatherMode::Condition, int16_t>> WeatherMode::parseYr(std::string_view body)
 {
     static constexpr std::array<std::string_view, 6U> codesClear{
         "clearsky_day",
@@ -487,26 +491,29 @@ bool WeatherMode::parseYr(std::string_view body, std::optional<Condition> &cond,
         doc["properties"]["timeseries"][0U]["data"]["instant"]["details"]["air_temperature"].is<float>() &&
         doc["properties"]["timeseries"][0U]["data"]["next_1_hours"]["summary"]["symbol_code"].is<std::string_view>())
     {
-        cond = getCondition(doc["properties"]["timeseries"][0U]["data"]["next_1_hours"]["summary"]["symbol_code"]
-                                .as<std::string_view>(),
-                            codesets);
-        const float celsius{
-            doc["properties"]["timeseries"][0U]["data"]["instant"]["details"]["air_temperature"].as<float>()};
-        if constexpr (Kortlinje::device::temperature_unit == "°C")
+        if (const std::optional<Condition> cond{
+                getCondition(doc["properties"]["timeseries"][0U]["data"]["next_1_hours"]["summary"]["symbol_code"]
+                                 .as<std::string_view>(),
+                             codesets)};
+            cond.has_value())
         {
-            temp = static_cast<int16_t>(lroundf(celsius));
+            const float celsius{
+                doc["properties"]["timeseries"][0U]["data"]["instant"]["details"]["air_temperature"].as<float>()};
+            if constexpr (Kortlinje::device::temperature_unit == "°C")
+            {
+                return std::pair{cond.value(), static_cast<int16_t>(lroundf(celsius))};
+            }
+            else if constexpr (Kortlinje::device::temperature_unit == "°F")
+            {
+                return std::pair{cond.value(), static_cast<int16_t>(lroundf(celsius * 9.F / 5.F) + 32L)};
+            }
+            else
+            {
+                return std::pair{cond.value(), static_cast<int16_t>(lroundf(273.15F + celsius))};
+            }
         }
-        else if constexpr (Kortlinje::device::temperature_unit == "°F")
-        {
-            temp = static_cast<int16_t>(lroundf(celsius * 9.F / 5.F) + 32L);
-        }
-        else
-        {
-            temp = static_cast<int16_t>(lroundf(273.15F + celsius));
-        }
-        return true;
     }
-    return false;
+    return std::nullopt;
 }
 
 constinit const std::array<WeatherMode::Provider, 3U> WeatherMode::providers{{
@@ -540,39 +547,22 @@ constinit const std::array<const char *, 2U> WeatherMode::urlsYr{
                               "&lon=" + formatCoordinate(Kortlinje::location::longitude)),
 };
 
-void WeatherMode::schedule(uint64_t delayUs)
-{
-    cancelAlarm();
-    alarmId = ModesService::addAlarm(delayUs, &onAlarm);
-}
-
 void WeatherMode::setProvider(std::string_view providerName)
 {
-    if (provider != nullptr && provider->name == providerName)
+    if (const Provider *const entry{findProvider(providerName)}; entry != nullptr)
     {
-        return;
-    }
-    for (const Provider &entry : providers)
-    {
-        if (entry.name == providerName)
+        if (provider.exchange(entry, std::memory_order_acq_rel) != entry)
         {
-            cancelAlarm();
-            provider = &entry;
-            urls.assign(entry.urls.begin(), entry.urls.end());
-            condition.reset();
-            temperature.reset();
-            tick = true;
-            ConfigHandler::set(name, "provider", provider->name);
-            transmit();
-            return;
+            ConfigHandler::set(name, "provider", entry->name);
+            transmit(entry->name);
         }
     }
 }
 
-void WeatherMode::transmit()
+void WeatherMode::transmit(std::string_view providerName)
 {
     JsonDocument doc{};
-    doc["provider"].set(provider->name);
+    doc["provider"].set(providerName);
     JsonArray _providers{doc["providers"].to<JsonArray>()};
     for (const Provider &entry : providers)
     {

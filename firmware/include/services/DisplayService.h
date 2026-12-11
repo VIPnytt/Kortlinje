@@ -45,11 +45,11 @@ public:
         ALARM1,
         SNOOZE,
         ALARM2,
-        STATUS,
+        AUX,
     };
 
     void begin();
-    void handle();
+    void handle0();
     void flush();
     void transmit();
 
@@ -92,9 +92,8 @@ private:
     static constexpr uint32_t cmdMask{1U << chips};
     static constexpr uint32_t gridTailMask{(0b1U << (Display::grid::pixels & 31U)) - 1U};
 
-    static inline bool pending{false};
-    static inline bool power{false};
-
+    static inline std::atomic<bool> pending{false};
+    static inline std::atomic<bool> power{false};
     static inline std::atomic<bool> render{false};
     static inline std::atomic<uint16_t> pendingCommand{0U};
 
@@ -116,7 +115,6 @@ private:
     };
 
     alignas(4U) std::array<std::array<uint8_t, 16U>, chips> vkBuffer{};
-
     alignas(4U) static inline std::array<std::array<uint16_t, 2U>, chips> cmdBuffer{};
     alignas(4U) static inline std::array<std::array<std::array<uint16_t, 18U>, 2U>, chips> txBuffer{};
 

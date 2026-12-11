@@ -2,12 +2,11 @@
 
 #include "handlers/EmbedHandler.h"
 
-/** @brief Return the shared embedded CA bundle, initialized on first use and valid for program lifetime. */
-const BearSSL::X509List &CertificateHandler::list()
+/** @brief Return the shared embedded CA bundle PEM bytes. */
+std::span<const uint8_t> CertificateHandler::pem()
 {
-    static constexpr auto pem{EmbedHandler::embed<uint8_t>({
+    static constexpr auto data{EmbedHandler::embed<uint8_t>({
 #embed "../../../x509/cacert.pem"
     })};
-    static const BearSSL::X509List bundle{pem.data(), pem.size()};
-    return bundle;
+    return data;
 }

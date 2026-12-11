@@ -2,7 +2,7 @@
 
 #include "services/ModesService.h"
 
-#include <api/Common.h>
+#include <pico/rand.h>
 
 FireworkMode::~FireworkMode() { ModesService::cancelAlarm(alarmId); }
 
@@ -24,32 +24,30 @@ void FireworkMode::handle()
         }
         --rocketY;
         DisplayService::setPixel(rocketX, rocketY, true);
-        if (rocketY <= static_cast<uint8_t>(random(static_cast<long>((Display::grid::rows / 2U) + 1U))))
+        if (rocketY <= static_cast<uint8_t>(get_rand_32() % ((Display::grid::rows / 2U) + 1U)))
         {
             radius = 0U;
-            maxRadius = static_cast<uint8_t>(random(1L, static_cast<long>(Display::grid::rows / 2U) + 1U));
+            maxRadius = static_cast<uint8_t>(1U + (get_rand_32() % (Display::grid::rows / 2U)));
         }
-        addAlarm(0b1ULL << 16U);
+        alarmId = ModesService::addAlarm(get_rand_32() % (0b1U << 16U), &onAlarm);
     }
     else if (radius < maxRadius)
     {
         ++radius;
         DisplayService::drawCircleSolid(rocketX, rocketY, radius, true);
-        addAlarm(radius < maxRadius
-                     ? 0b1ULL << 17U
-                     : static_cast<uint64_t>(random(static_cast<long>(0b1U << 18U), static_cast<long>(0b1U << 20U))));
+        alarmId = ModesService::addAlarm(
+            radius < maxRadius ? 0b1ULL << 17U : (0b1ULL << 18U) + (get_rand_32() % ((0b1U << 20U) - (0b1U << 18U))),
+            &onAlarm);
     }
     else
     {
         DisplayService::drawCircleSolid(rocketX, rocketY, radius, false);
         maxRadius = 0U;
-        rocketX = static_cast<uint8_t>(random(static_cast<long>(Display::grid::columns)));
+        rocketX = static_cast<uint8_t>(get_rand_32() % Display::grid::columns);
         rocketY = Display::grid::rows;
-        addAlarm(static_cast<uint64_t>(random(static_cast<long>(0b1U << 20U))));
+        alarmId = ModesService::addAlarm(get_rand_32() % (0b1U << 20U), &onAlarm);
     }
 }
-
-void FireworkMode::addAlarm(uint64_t delayUs) { alarmId = ModesService::addAlarm(delayUs, &onAlarm); }
 
 int64_t __time_critical_func(FireworkMode::onAlarm)(alarm_id_t id, void *user_data)
 {

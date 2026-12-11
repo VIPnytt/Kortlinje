@@ -2,7 +2,7 @@
 
 #include "constants/HomeAssistant.h"
 #include "extensions/MqttExtension.h"
-#include "fonts/SmallFont.h"
+#include "fonts/KortlinjeFont.h"
 #include "handlers/ConfigHandler.h"
 #include "services/DeviceService.h"
 #include "services/DisplayService.h"
@@ -28,7 +28,7 @@ void TickerMode::begin()
     }
     if (font == nullptr)
     {
-        font = FontsService::getFont(SmallFont::name);
+        font = FontsService::getFont(KortlinjeFont::name);
     }
     pending = true;
     static_cast<void>(ModesService::addTimer(-static_cast<int64_t>(0b1U << 17U), &onTimer));

@@ -21,7 +21,7 @@ const handleEnable = () => {
     JSON.stringify({
       [name]: {
         enabled: enabled,
-      }
+      },
     }),
   );
 };

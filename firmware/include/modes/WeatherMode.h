@@ -3,15 +3,15 @@
 #include "modules/ModeModule.h"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
-#include <meta>
 #include <optional>
 #include <pico/time.h>
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
-#include <vector>
 
 class WeatherMode final : public ModeModule
 {
@@ -118,39 +118,31 @@ private:
     {
         std::string_view name;
         std::span<const char *const> urls;
-        bool (*parse)(std::string_view body, std::optional<Condition> &condition, std::optional<int16_t> &temperature);
+        std::optional<std::pair<Condition, int16_t>> (*parse)(std::string_view body);
     };
 
     volatile bool tick{false};
 
-    alarm_id_t alarmId{0};
-
     static const std::array<Provider, 3U> providers;
 
-    std::optional<int16_t> temperature{};
+    std::span<const char *const> urls{};
 
-    std::optional<Condition> condition{};
+    const Provider *activeProvider{nullptr};
 
-    std::vector<const char *> urls{};
+    std::atomic<const Provider *> provider{nullptr};
 
-    const Provider *provider{nullptr};
-
-    void cancelAlarm();
-    void draw();
-    void schedule(uint64_t delayUs);
     void setProvider(std::string_view providerName);
-    void transmit();
 
-    [[nodiscard]] static bool parseOpenMeteo(std::string_view body, std::optional<Condition> &cond,
-                                             std::optional<int16_t> &temp);
-    [[nodiscard]] static bool parseWttrIn(std::string_view body, std::optional<Condition> &cond,
-                                          std::optional<int16_t> &temp);
-    [[nodiscard]] static bool parseYr(std::string_view body, std::optional<Condition> &cond,
-                                      std::optional<int16_t> &temp);
+    static void draw(Condition condition, int16_t temperature);
+    static void transmit(std::string_view providerName);
 
-    [[nodiscard]] static int fetch(const char *url, std::vector<char> &body);
+    [[nodiscard]] static bool onTimer(repeating_timer_t *rt);
 
-    [[nodiscard]] static int64_t onAlarm(alarm_id_t id, void *user_data);
+    [[nodiscard]] static const Provider *findProvider(std::string_view providerName);
+
+    [[nodiscard]] static std::optional<std::pair<Condition, int16_t>> parseOpenMeteo(std::string_view body);
+    [[nodiscard]] static std::optional<std::pair<Condition, int16_t>> parseWttrIn(std::string_view body);
+    [[nodiscard]] static std::optional<std::pair<Condition, int16_t>> parseYr(std::string_view body);
 
     [[nodiscard]] static std::span<const uint16_t> getSign(Condition cond);
 
@@ -164,7 +156,6 @@ public:
     static constexpr std::string_view name{"Weather"};
 
     explicit WeatherMode() : ModeModule(name) {}
-    ~WeatherMode() override;
 
     void begin() override;
     void handle() override;

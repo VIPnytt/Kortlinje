@@ -3,9 +3,7 @@
 #include "modules/ModeModule.h"
 #include "services/DisplayService.h"
 
-#include <ArduinoOTA.h>
 #include <array>
-#include <bits/unique_ptr.h>
 #include <optional>
 #include <pico/time.h>
 

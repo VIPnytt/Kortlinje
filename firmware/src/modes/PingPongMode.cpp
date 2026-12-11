@@ -4,9 +4,9 @@
 #include "services/ModesService.h"
 
 #include <algorithm>
-#include <api/Common.h>
 #include <cmath>
 #include <numbers>
+#include <pico/rand.h>
 
 PingPongMode::~PingPongMode() { ModesService::cancelAlarm(alarmId); }
 
@@ -33,7 +33,7 @@ void PingPongMode::handle()
     if ((x <= 1U && stepX < 0) || (x >= Display::grid::maxX - 1U && stepX > 0))
     {
         stepX = -stepX;
-        stepY = (static_cast<float>(random(101L)) * 1e-2F) -
+        stepY = (static_cast<float>(get_rand_32() % 101U) * 1e-2F) -
                 (static_cast<float>(y) * (1.F / static_cast<float>(Display::grid::maxY)));
         interval = static_cast<int64_t>(static_cast<float>(0b1U << 15U) * sqrtf(1.F + (stepY * stepY)));
     }

@@ -1,6 +1,7 @@
 
 #include "services/DeviceService.h"
 
+#include <Arduino.h>
 #include <RP2040Support.h>
 
 bool core1_separate_stack = true;

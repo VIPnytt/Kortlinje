@@ -4,14 +4,14 @@
 #include "constants/Kortlinje.h"
 #include "extensions/ButtonExtension.h"
 #include "extensions/MqttExtension.h"
-#include "handlers/CertificateHandler.h"
+#include "handlers/ConfigHandler.h"
+#include "handlers/HttpHandler.h"
+#include "services/ConnectivityService.h"
 #include "services/ModesService.h"
 
-#include <HTTPClient.h>
-#include <LittleFS.h>
-#include <SimpleMDNS.h>
-#include <WiFi.h>
+#include <cstdio>
 #include <hardware/adc.h>
+#include <hardware/structs/powman.h>
 #include <hardware/sync.h>
 #include <hardware/watchdog.h>
 #include <list>
@@ -23,15 +23,19 @@
 
 void DeviceService::begin0()
 {
+    abnormalReset =
+        watchdog_enable_caused_reboot() ||
+        ((powman_hw->chip_reset & (POWMAN_CHIP_RESET_HAD_BOR_BITS | POWMAN_CHIP_RESET_HAD_GLITCH_DETECT_BITS)) != 0U);
     watchdog_enable(16'777U, true);
     constexpr auto banner{std::define_static_array(std::string{"Kortlinje v"} + Kortlinje::version + "\n")};
-    Serial.write(banner.data(), banner.size());
-    LittleFS.begin();
+    std::fwrite(banner.data(), 1U, banner.size(), stdout);
+    ConfigHandler::begin();
     extensions.configure();
     connectivity.begin();
     webServer.begin();
     extensions.begin();
-    rp2040.fifo.push(1U);
+    ready.store(true, std::memory_order_release);
+    __sev();
     release();
 }
 
@@ -40,7 +44,10 @@ void DeviceService::begin1()
     modes.configure();
     display.begin();
     fonts.begin();
-    static_cast<void>(rp2040.fifo.pop());
+    while (!ready.load(std::memory_order_acquire))
+    {
+        __wfe();
+    }
     modes.begin();
 }
 
@@ -53,7 +60,8 @@ void DeviceService::handle0()
     connectivity.handle();
     webServer.handle();
     extensions.handle();
-    display.handle();
+    display.handle0();
+    modes.handle0();
     if (transmitPending.load(std::memory_order_acquire))
     {
         std::list<PendingTransmit> node{};
@@ -116,6 +124,8 @@ uint16_t DeviceService::getSamples()
 }
 
 JsonObjectConst DeviceService::getTransmits() { return transmits.as<JsonObjectConst>(); }
+
+bool DeviceService::isAbnormalReset() { return abnormalReset; }
 
 int64_t __time_critical_func(DeviceService::onAlarm)(alarm_id_t id, void *user_data)
 {
@@ -194,24 +204,24 @@ void DeviceService::readSensors()
     adc_set_clkdiv(0.F);
     adc_fifo_setup(true, false, 0U, false, false);
     adc_set_temp_sensor_enabled(true);
-    adc_select_input(__GPIOCNT - __FIRSTANALOGGPIO);
+    adc_select_input(4U);
     const uint16_t sumTemperature{getSamples()};
     adc_set_temp_sensor_enabled(false);
     voltage = readVsys();
     ButtonExtension::releaseAdc();
     const float _temperature{static_cast<float>(sumTemperature) *
-                             (3.3F / static_cast<float>(samples * ((0b1U << ADC_RESOLUTION) - 1U)))};
+                             (3.3F / static_cast<float>(samples * ((0b1U << 12U) - 1U)))};
     if constexpr (Kortlinje::device::temperature_unit == "°C")
     {
-        temperature = 27.F - ((_temperature - .706F) * (1.F / .001721F));
+        temperature = 27.F - ((_temperature - .706F) * (1.F / 1.721e-3F));
     }
     else if constexpr (Kortlinje::device::temperature_unit == "°F")
     {
-        temperature = 80.6F - ((_temperature - .706F) * (1.8F / .001721F));
+        temperature = 80.6F - ((_temperature - .706F) * (1.8F / 1.721e-3F));
     }
     else
     {
-        temperature = 300.15F - ((_temperature - .706F) * (1.F / .001721F));
+        temperature = 300.15F - ((_temperature - .706F) * (1.F / 1.721e-3F));
     }
     transmit();
     add_alarm_in_us(0b1ULL << 29U, &onAlarm, this, true);
@@ -221,16 +231,12 @@ float DeviceService::readVsys()
 {
     adc_set_clkdiv(0.F);
     adc_fifo_setup(true, false, 0U, false, false);
-#ifdef PICO_CYW43_SUPPORTED
     cyw43_thread_enter();
-#endif // PICO_CYW43_SUPPORTED
-    adc_gpio_init(A3);
-    adc_select_input(A3 - __FIRSTANALOGGPIO);
+    adc_gpio_init(29U);
+    adc_select_input(3U);
     const uint16_t sumVsys{getSamples()};
-#ifdef PICO_CYW43_SUPPORTED
     cyw43_thread_exit();
-#endif // PICO_CYW43_SUPPORTED
-    return static_cast<float>(sumVsys) * (9.9F / static_cast<float>(samples * ((0b1U << ADC_RESOLUTION) - 1U)));
+    return static_cast<float>(sumVsys) * (9.9F / static_cast<float>(samples * ((0b1U << 12U) - 1U)));
 }
 
 void DeviceService::receive(JsonObjectConst payload, std::string_view source, std::string_view destination)
@@ -271,25 +277,15 @@ void DeviceService::receive(JsonObjectConst payload, std::string_view source, st
 
 void DeviceService::release()
 {
-    if (std::ranges::contains(resetAbnormalities, rp2040.getResetReason()))
+    if (abnormalReset || !ConnectivityService::isConnected())
     {
         return;
     }
-    BearSSL::WiFiClientSecure secure{};
-    secure.setTrustAnchors(&CertificateHandler::list());
-    HTTPClient http{};
-    http.setFollowRedirects(followRedirects_t::HTTPC_DISABLE_FOLLOW_REDIRECTS);
-    if (!http.begin(secure, "https://github.com/VIPnytt/Kortlinje/releases/latest"))
-    {
-        return;
-    }
-    http.setUserAgent(std::define_static_string(std::string{"Kortlinje/"} + Kortlinje::version +
-                                                " (+https://github.com/VIPnytt/Kortlinje)"));
-    if (http.sendRequest("HEAD") == t_http_codes::HTTP_CODE_FOUND)
+    std::string location{};
+    if (HttpHandler::head("https://github.com/VIPnytt/Kortlinje/releases/latest", location) == 302)
     {
         constexpr std::string_view tagMarker{"/releases/tag/"};
-        const auto &location{http.getLocation()};
-        std::string_view view{location.c_str(), location.length()};
+        std::string_view view{location};
         if (const size_t pos{view.find(tagMarker)}; pos != std::string_view::npos)
         {
             view.remove_prefix(pos + tagMarker.size());
@@ -300,7 +296,6 @@ void DeviceService::release()
             latest = view;
         }
     }
-    http.end();
 }
 
 void DeviceService::transmit()

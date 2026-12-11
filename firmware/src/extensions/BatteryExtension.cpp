@@ -3,7 +3,6 @@
 #include "constants/HomeAssistant.h"
 #include "constants/board.h"
 #include "constants/secrets.h"
-#include "extensions/AlarmExtension.h"
 #include "extensions/ButtonExtension.h"
 #include "extensions/MqttExtension.h"
 #include "pio/battery.pio.h"
@@ -12,16 +11,18 @@
 #include "services/DisplayService.h"
 
 #include <ArduinoJson.h>
-#include <LowPower.h>
-#include <WiFi.h>
-#include <WiFiNTP.h>
+#include <RP2040Support.h>
+#include <hardware/clocks.h>
 #include <hardware/gpio.h>
 #include <hardware/irq.h>
 #include <hardware/pio.h>
 #include <hardware/powman.h>
+#include <hardware/structs/scb.h>
 #include <hardware/watchdog.h>
 #include <meta>
 #include <pico/aon_timer.h>
+#include <pico/low_power.h>
+#include <pico/stdlib.h>
 #include <string>
 #include <sys/time.h>
 
@@ -49,7 +50,7 @@ void BatteryExtension::begin()
         sm_config_set_sideset_pins(&config, Kortlinje::pin::power_sense);
         sm_config_set_in_pins(&config, Kortlinje::pin::power_sense);
         sm_config_set_jmp_pin(&config, Kortlinje::pin::power_sense);
-        sm_config_set_clkdiv_int_frac8(&config, static_cast<uint32_t>(F_CPU) / (0b1U << 17U), 0U);
+        sm_config_set_clkdiv_int_frac8(&config, clock_get_hz(clk_sys) / (0b1U << 17U), 0U);
         pio_gpio_init(pio1, Kortlinje::pin::power_sense);
         gpio_disable_pulls(Kortlinje::pin::power_sense);
         gpio_set_drive_strength(Kortlinje::pin::power_sense, gpio_drive_strength::GPIO_DRIVE_STRENGTH_2MA);
@@ -64,8 +65,13 @@ void BatteryExtension::begin()
     }
     else
     {
-        pinMode(static_cast<pin_size_t>(Kortlinje::pin::power_sense), PinMode::INPUT);
-        attachInterrupt(static_cast<pin_size_t>(Kortlinje::pin::power_sense), &onInterrupt, PinStatus::FALLING);
+        gpio_init(Kortlinje::pin::power_sense);
+        gpio_disable_pulls(Kortlinje::pin::power_sense);
+        gpio_set_dir(Kortlinje::pin::power_sense, gpio_dir::GPIO_IN);
+        gpio_acknowledge_irq(Kortlinje::pin::power_sense, gpio_irq_level::GPIO_IRQ_EDGE_FALL);
+        gpio_add_raw_irq_handler(Kortlinje::pin::power_sense, &onInterrupt);
+        gpio_set_irq_enabled(Kortlinje::pin::power_sense, gpio_irq_level::GPIO_IRQ_EDGE_FALL, true);
+        irq_set_enabled(irq_num_rp2350::IO_IRQ_BANK0, true);
     }
 }
 
@@ -105,11 +111,15 @@ void __time_critical_func(BatteryExtension::onIrq)()
     }
 }
 
-void BatteryExtension::onInterrupt()
+void __time_critical_func(BatteryExtension::onInterrupt)()
 {
     if constexpr (Kortlinje::board::type != "RP2350" || Kortlinje::board::revision > 0xA2U)
     {
-        pending = true;
+        if ((gpio_get_irq_event_mask(Kortlinje::pin::power_sense) & gpio_irq_level::GPIO_IRQ_EDGE_FALL) != 0U)
+        {
+            gpio_acknowledge_irq(Kortlinje::pin::power_sense, gpio_irq_level::GPIO_IRQ_EDGE_FALL);
+            pending = true;
+        }
     }
 }
 
@@ -118,7 +128,7 @@ void BatteryExtension::sleep()
     DisplayService::setPower(false);
     static_cast<void>(ButtonExtension::tryAcquireAdc(true));
     voltage = DeviceService::readVsys();
-    WiFi.powerOff();
+    ConnectivityService::setPower(false);
     if constexpr (Kortlinje::board::type == "RP2350" && Kortlinje::board::revision <= 0xA2U)
     {
         irq_set_enabled(irq_num_rp2350::PIO1_IRQ_1, false);
@@ -128,13 +138,22 @@ void BatteryExtension::sleep()
     }
     else
     {
-        detachInterrupt(static_cast<pin_size_t>(Kortlinje::pin::power_sense));
+        gpio_set_irq_enabled(Kortlinje::pin::power_sense, gpio_irq_level::GPIO_IRQ_EDGE_FALL, false);
     }
     powman_timer_set_1khz_tick_source_lposc();
     aon_timer_start_with_timeofday();
     pending = false;
+    const uint32_t sysClockHz{clock_get_hz(clock_num_t::clk_sys)};
     watchdog_disable();
-    LowPower.dormantUntilPin(static_cast<pin_size_t>(Kortlinje::pin::power_sense), PinStatus::RISING);
+    rp2040.idleOtherCore();
+    low_power_dormant_until_gpio_pin_state(
+        Kortlinje::pin::power_sense, true, true, dormant_clock_source_t::DORMANT_CLOCK_SOURCE_XOSC, nullptr);
+    scb_hw->scr &= ~M33_SCR_SLEEPDEEP_BITS;
+    if (clock_get_hz(clock_num_t::clk_sys) != sysClockHz)
+    {
+        set_sys_clock_hz(sysClockHz, true);
+    }
+    rp2040.resumeOtherCore();
     watchdog_enable(16'777U, true);
     timespec wakeTime{};
     if (aon_timer_get_time(&wakeTime))
@@ -157,9 +176,11 @@ void BatteryExtension::sleep()
     }
     else
     {
-        attachInterrupt(static_cast<pin_size_t>(Kortlinje::pin::power_sense), &onInterrupt, PinStatus::FALLING);
+        gpio_acknowledge_irq(Kortlinje::pin::power_sense,
+                             gpio_irq_level::GPIO_IRQ_EDGE_FALL | gpio_irq_level::GPIO_IRQ_EDGE_RISE);
+        gpio_set_irq_enabled(Kortlinje::pin::power_sense, gpio_irq_level::GPIO_IRQ_EDGE_FALL, true);
     }
-    WiFi.powerOn(false);
+    ConnectivityService::setPower(true);
     ConnectivityService::onTimeOfDay();
     ButtonExtension::releaseAdc();
     DisplayService::setPower(true);

@@ -3,7 +3,7 @@
 #include "services/DisplayService.h"
 #include "services/ModesService.h"
 
-#include <api/Common.h>
+#include <pico/rand.h>
 
 void EqualizerMode::begin()
 {
@@ -29,9 +29,9 @@ void EqualizerMode::handle()
     {
         if (bar.second == bar.first)
         {
-            bar.second = static_cast<uint8_t>(random(static_cast<long>(Display::grid::rows)));
+            bar.second = static_cast<uint8_t>(get_rand_32() % Display::grid::rows);
         }
-        else if (random(static_cast<long>(0b1U << 3U)) == 0L)
+        else if ((get_rand_32() % (0b1U << 3U)) == 0U)
         {
             const uint8_t minX{static_cast<uint8_t>(idx * (width + 1U))};
             if (bar.first < bar.second)

@@ -129,7 +129,7 @@ void TemperatureMode::set(float _temperature)
 {
     if constexpr (Kortlinje::device::temperature_unit == "°C")
     {
-        const int16_t value{static_cast<int16_t>(std::lroundf(_temperature * 10.F))};
+        const int16_t value{static_cast<int16_t>(std::lroundf(_temperature * 1e1F))};
         if (value != temperature)
         {
             temperature = value;
@@ -147,7 +147,7 @@ void TemperatureMode::transmit()
     JsonDocument doc{};
     if constexpr (Kortlinje::device::temperature_unit == "°C")
     {
-        doc["temperature"].set(static_cast<float>(temperature) / 10.F);
+        doc["temperature"].set(static_cast<float>(temperature) / 1e1F);
     }
     else
     {

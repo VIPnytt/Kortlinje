@@ -21,6 +21,7 @@ public:
     void configure();
     void begin();
     void handle();
+    void handle0();
 
     static bool cancelAlarm(alarm_id_t id);
     static bool cancelTimer();
@@ -56,6 +57,8 @@ private:
     static inline repeating_timer_t timer{};
 
     static inline std::atomic<bool> resetRequested{false};
+    static inline std::atomic<bool> stopPlaylist{false};
+    static inline std::atomic<const char *> pendingSave{nullptr};
 
     static inline std::unique_ptr<ModeModule> mode{};
 

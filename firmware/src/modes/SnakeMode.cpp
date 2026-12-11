@@ -3,8 +3,9 @@
 #include "services/DeviceService.h"
 #include "services/ModesService.h"
 
-#include <algorithm>
 #include <array>
+#include <cstdlib>
+#include <pico/rand.h>
 
 void SnakeMode::begin()
 {
@@ -38,7 +39,7 @@ void SnakeMode::handle()
 
 void SnakeMode::idle()
 {
-    snakeReset(static_cast<size_t>(random(static_cast<long>(Display::grid::pixels))));
+    snakeReset(static_cast<size_t>(get_rand_32() % Display::grid::pixels));
     DisplayService::setPixel(snake[head], true);
     setTarget();
     stage = Stage::MOVE;
@@ -272,6 +273,6 @@ void SnakeMode::setTarget()
         setDead();
         return;
     }
-    target = available[static_cast<size_t>(random(static_cast<long>(count)))];
+    target = available[static_cast<size_t>(get_rand_32() % count)];
     DisplayService::setPixel(target, true);
 }

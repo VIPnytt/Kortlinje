@@ -2,10 +2,11 @@
 
 #include "modules/HandlerModule.h"
 
-#include <BearSSLHelpers.h>
+#include <cstdint>
+#include <span>
 
 class CertificateHandler final : public HandlerModule
 {
 public:
-    [[nodiscard]] static const BearSSL::X509List &list();
+    [[nodiscard]] static std::span<const uint8_t> pem();
 };

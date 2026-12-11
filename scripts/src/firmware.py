@@ -55,6 +55,7 @@ class Firmware:
                 ("ARDUINOJSON_ENABLE_ARDUINO_STRING", 0),
                 ("ARDUINOJSON_ENABLE_PROGMEM", 0),
                 ("ARDUINOJSON_USE_DOUBLE", 0),
+                ("DEBUG_RP2040_PORT", "Serial"),
                 ("PICO_TIME_DEFAULT_ALARM_POOL_MAX_TIMERS", 2**5),
                 "PIO_FRAMEWORK_ARDUINO_ENABLE_BLUETOOTH",
             ],

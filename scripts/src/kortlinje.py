@@ -93,12 +93,11 @@ class Kortlinje:
             self.webui.initialize()
 
     def configure(self) -> None:
-        """Configure the enabled OTA, time, and weather components."""
+        """Configure the enabled time, and weather components."""
         self.board.configure()
         self.firmware.configure()
         self.location.configure()
         self.mqtt.configure()
-        self.ota.configure()
         self.time.configure()
         self.weather.configure()
 

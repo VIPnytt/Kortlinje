@@ -10,6 +10,7 @@ import typing
 import urllib.request
 
 from ..config.version import VERSION
+from ..extensions.ota import Ota
 
 if typing.TYPE_CHECKING:
     from .types import Environment
@@ -89,7 +90,7 @@ class Board:
                     1,
                     self.env.VerboseAction(self._callback, "Detecting device..."),
                 )
-        elif self.protocol == "espota":
+        elif self.protocol == "custom":
             self.env.AddPreAction(
                 "upload",
                 self.env.VerboseAction(self._callback, "Detecting device..."),
@@ -115,8 +116,8 @@ class Board:
     def _callback(self, source: list[typing.Any], target: list[typing.Any], env: "Environment") -> None:
         if self.protocol == "picotool":
             self._picotool()
-        elif self.protocol == "espota" and not self.write:
-            self._espota(self.env.subst("$UPLOAD_PORT"))
+        elif self.protocol == "custom" and not self.write:
+            self._ota(self.env.subst("$UPLOAD_PORT"))
         if not self.write:
             self._generic()
         if self.write:
@@ -129,16 +130,16 @@ class Board:
     def _generic(self) -> None:
         data = tomllib.loads(pathlib.Path("secrets.toml").read_text(encoding="utf-8"))
         hostname = data.get("device", {}).get("hostname") or "kortlinje"
-        self._espota(f"{hostname}.local")
+        self._ota(f"{hostname}.local")
 
-    def _espota(self, host: str) -> None:
+    def _ota(self, host: str) -> None:
         host = host.strip()
         if not host or host in self._tried_hosts:
             return
         self._tried_hosts.add(host)
         try:
             req = urllib.request.Request(
-                f"http://{host}/rest/ota",
+                f"http://{host}/rest/{Ota.NAME}",
                 headers={
                     "Accept": "application/json",
                     "User-Agent": f"Kortlinje/{VERSION} (+https://github.com/VIPnytt/Kortlinje)",
@@ -146,7 +147,8 @@ class Board:
             )
             with urllib.request.urlopen(req, timeout=3) as res:
                 data = json.load(res)
-            rev = int(data["RP2350"], 16)
+            raw = data["RP2350"]
+            rev = raw if type(raw) is int else int(raw, 16)
             chip_type = "RP2350"
             if (self.chip_type and self.chip_type != chip_type) or (self.revision and self.revision != rev):
                 self.chip_id = self.flash_size_bytes = self.rom_gitrev = 0

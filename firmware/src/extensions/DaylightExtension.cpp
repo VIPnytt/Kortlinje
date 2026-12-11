@@ -50,14 +50,14 @@ void DaylightExtension::handle()
  */
 float DaylightExtension::elevation()
 {
-    constexpr double toRadians{std::numbers::pi / 180.0};
-    // Days since J2000.0 (JD 2451545.0); the Unix epoch is JD 2440587.5.
-    const double days{(static_cast<double>(time(nullptr)) / 86'400.0) + (2'440'587.5 - 2'451'545.0)};
-    const double meanLongitude{normalize(280.460 + (0.9856474 * days))};
-    const double meanAnomaly{normalize(357.528 + (0.9856003 * days)) * toRadians};
+    constexpr double toRadians{std::numbers::pi / 18e1};
+    // Days since J2000.0 (JD 2451545); the Unix epoch is JD 2440587.5
+    const double days{(static_cast<double>(time(nullptr)) / 864e2) + (2'440'587.5 - 2'451'545.)};
+    const double meanLongitude{normalize(280.46 + (9.856474e-1 * days))};
+    const double meanAnomaly{normalize(357.528 + (9.856003e-1 * days)) * toRadians};
     const double eclipticLongitude{
-        normalize(meanLongitude + (1.915 * std::sin(meanAnomaly)) + (0.020 * std::sin(2.0 * meanAnomaly))) * toRadians};
-    const double obliquity{(23.439 - (0.0000004 * days)) * toRadians};
+        normalize(meanLongitude + (1.915 * std::sin(meanAnomaly)) + (2.e-2 * std::sin(2. * meanAnomaly))) * toRadians};
+    const double obliquity{(23.439 - (4e-7 * days)) * toRadians};
     const double declination{std::asin(std::sin(obliquity) * std::sin(eclipticLongitude))};
     const double rightAscension{
         std::atan2(std::cos(obliquity) * std::sin(eclipticLongitude), std::cos(eclipticLongitude))};
@@ -68,7 +68,7 @@ float DaylightExtension::elevation()
     const double phi{static_cast<double>(Kortlinje::location::latitude) * toRadians};
     const double sine{(std::sin(phi) * std::sin(declination)) +
                       (std::cos(phi) * std::cos(declination) * std::cos(hourAngle))};
-    return static_cast<float>(std::asin(std::clamp(sine, -1.0, 1.0)) * (180.0 / std::numbers::pi));
+    return static_cast<float>(std::asin(std::clamp(sine, -1., 1.)) * (18e1 / std::numbers::pi));
 }
 
 void DaylightExtension::evaluate()
@@ -134,8 +134,8 @@ uint8_t DaylightExtension::level(float _elevation)
 /** @brief Wraps an angle in degrees into the range [0, 360). */
 double DaylightExtension::normalize(double degrees)
 {
-    const double wrapped{std::fmod(degrees, 360.0)};
-    return wrapped < 0.0 ? wrapped + 360.0 : wrapped;
+    const double wrapped{std::fmod(degrees, 36e1)};
+    return wrapped < 0. ? wrapped + 36e1 : wrapped;
 }
 
 /**
