@@ -21,7 +21,7 @@
     "@mdi/js": "7.4.47",
     "@solid-primitives/event-listener": "3.0.0",
     "@solid-primitives/websocket": "2.0.0",
-    "@solidjs/web": "2.0.3",
+    "@solidjs/web": "2.0.5",
     "js-cookie": "3.0.8",
     "solid-js": "2.0.3",
     "temporal-polyfill-lite": "^1.0.2"
