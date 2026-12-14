@@ -24,7 +24,7 @@
     "@solidjs/web": "2.0.3",
     "js-cookie": "3.0.8",
     "solid-js": "2.0.3",
-    "temporal-polyfill-lite": "^1.0.2"
+    "temporal-polyfill-lite": "^1.0.3"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
