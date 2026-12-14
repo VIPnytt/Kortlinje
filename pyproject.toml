@@ -30,7 +30,7 @@ platformio = [
     "platformio==6.2.0",
 ]
 ruff = [
-    "ruff==0.17.6",
+    "ruff==0.17.7",
 ]
 scripts = [
     { include-group = "nodejs" },
