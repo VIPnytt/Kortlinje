@@ -2,8 +2,6 @@
 
 #include "modules/ExtensionModule.h"
 
-#include <pico/time.h>
-#include <string>
 #include <string_view>
 
 class PhotocellExtension final : public ExtensionModule
@@ -12,15 +10,10 @@ private:
     static inline volatile bool lit{false};
     static inline volatile bool pending{true};
 
-    static inline volatile alarm_id_t alarmId{0};
-
     bool detecting{true};
 
     void transmit();
-    static void cancelAlarm();
-    static void onPio();
-
-    [[nodiscard]] static int64_t onAlarm(alarm_id_t id, void *user_data);
+    static void onIrq();
 
 public:
     static constexpr std::string_view name{"Photocell"};

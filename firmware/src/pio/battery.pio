@@ -1,10 +1,13 @@
+.pio_version 1
+
 .program battery_e9
 .side_set 1 pindirs
+.define public IRQ_FLAG 0
 .wrap_target
 settle:
     nop                    side 0 [15]
     jmp    pin, settle     side 1
-    irq    nowait 0        side 0
+    irq    nowait IRQ_FLAG side 0
 public vbus:
-    wait   1 pin, 0        side 0
+    wait   1 jmppin        side 0
 .wrap

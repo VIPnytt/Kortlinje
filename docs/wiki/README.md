@@ -265,7 +265,7 @@ button_rear = 27
 
 ## 🔗 Resources
 
-A collection of external links for deeper exploration — provided for reference only and with no formal connection to this project.
+A collection of external links for deeper exploration; provided for reference only and with no formal connection to this project.
 
 - [GitHub: ikea-clock-lab](https://github.com/kobebeefg/ikea-clock-lab/blob/main/tutorial/README.md)
 - [GitHub: KORTLINJE_CustomClock](https://github.com/kurogedelic/KORTLINJE_CustomClock/blob/claude/ledtest-release-prep-0cqapu/README.md)

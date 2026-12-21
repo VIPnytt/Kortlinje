@@ -5,7 +5,8 @@
 #include "services/DisplayService.h"
 
 #include <array>
-#include <hardware/dma.h>
+#include <cstdint>
+#include <string_view>
 
 class ButtonExtension final : public ExtensionModule
 {
@@ -36,20 +37,18 @@ private:
     {
         volatile bool pressed{false};
         volatile bool ready{false};
-        uint8_t margin{0U};
-        uint16_t high{0U};
-        uint16_t idle{0U};
-        uint16_t low{0U};
-        uint16_t medium{0U};
-        const uint input{0U};
-        const ButtonPress _high{ButtonPress::UNKNOWN};
-        const ButtonPress _low{ButtonPress::UNKNOWN};
-        const ButtonPress _medium{ButtonPress::UNKNOWN};
-        const ButtonPress _zero{ButtonPress::UNKNOWN};
+        uint32_t margin{0U};
+        uint32_t high{0U};
+        uint32_t idle{0U};
+        uint32_t low{0U};
+        uint32_t medium{0U};
+        uint input{0U};
+        ButtonPress _high{ButtonPress::UNKNOWN};
+        ButtonPress _low{ButtonPress::UNKNOWN};
+        ButtonPress _medium{ButtonPress::UNKNOWN};
+        ButtonPress _zero{ButtonPress::UNKNOWN};
         volatile ButtonPress state{ButtonPress::UNKNOWN};
     };
-
-    static inline volatile uint16_t raw{0U};
 
     static inline Ladder rear{
         pressed : false,
@@ -94,8 +93,10 @@ private:
     void snooze();
 
     static void onIrq();
+    static void startScan();
 
 public:
+    static constexpr uint32_t samples{0b1U << 6U};
     static constexpr std::string_view name{"Button"};
 
     explicit ButtonExtension() : ExtensionModule(name) {};
@@ -105,6 +106,8 @@ public:
     void handle() override;
 
     static void releaseAdc();
+
+    [[nodiscard]] static uint32_t readSamples(uint input);
 
     [[nodiscard]] static bool tryAcquireAdc(bool force = false);
 };

@@ -1,26 +1,36 @@
+.pio_version 1
+
 .program photocell
+.in 32 left auto 32
+.define public HOLD_CYCLES 2
 .wrap_target
-    wait   1 pin, 0
-    in     x, 32                  [31]
-    wait   0 pin, 0
-    in     null, 32               [31]
+    wait   1 jmppin
+    in     osr, 32
+lit:
+    mov    x, osr
+hold:
+    jmp    pin, lit
+    jmp    x--, hold
+    in     null, 32
 .wrap
 
 .program photocell_e9
 .side_set 1 pindirs
-change:
-    mov    osr, y          side 0
-    in     y, 32           side 0
+.in 32 left auto 32
+.define public WAIT_CYCLES 16
+detected:
+    jmp    x != y, lit         side 0
+    in     osr, 32             side 0
+lit:
+    mov    x, osr              side 0
+countdown:
+    jmp    x--, poll           side 0
+    in     null, 32            side 0
 .wrap_target
-    set    x, 31           side 0
-outer:
-    set    y, 31           side 0
-inner:
-    jmp    y--, inner      side 0 [15]
-    jmp    x--, outer      side 0
-    jmp    pin, check      side 0
-    set    y, 0            side 0
-check:
-    mov    x, osr          side 1
-    jmp    x != y, change  side 0
+public poll:
+    mov    y, osr              side 0
+wait_loop:
+    jmp    y--, wait_loop      side 0 [WAIT_CYCLES - 1]
+    jmp    pin, detected       side 1
+    jmp    x != y, countdown   side 0
 .wrap

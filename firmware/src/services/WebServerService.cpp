@@ -374,7 +374,7 @@ void WebServerService::onHeadersComplete(Slot &slot)
         dispatchRoute(slot, *matched);
         return;
     }
-    if (slot.contentLength > 0U)
+    if (slot.contentLength != 0U)
     {
         if (slot.expectContinue)
         {
@@ -619,7 +619,7 @@ void WebServerService::pollBody(Slot &slot)
 {
     size_t budget{maxReadPerTick};
     std::array<uint8_t, 256U> chunk{};
-    while (slot.state == State::Body && budget > 0U)
+    while (slot.state == State::Body && budget != 0U)
     {
         const size_t remaining{slot.contentLength - slot.body.size()};
         const size_t toRead{std::min({remaining, budget, chunk.size()})};
@@ -646,13 +646,13 @@ void WebServerService::pollBody(Slot &slot)
 void WebServerService::pollHead(Slot &slot)
 {
     size_t budget{maxReadPerTick};
-    while ((slot.state == State::RequestLine || slot.state == State::Headers) && budget > 0U)
+    while ((slot.state == State::RequestLine || slot.state == State::Headers) && budget != 0U)
     {
         bool gotNewline{false};
         bool dead{false};
         cyw43_arch_lwip_begin();
         uint16_t consumed{0U};
-        while (slot.socket.rxHead != nullptr && budget > 0U)
+        while (slot.socket.rxHead != nullptr && budget != 0U)
         {
             pbuf *const head{slot.socket.rxHead};
             if (slot.socket.rxOffset >= head->len)
@@ -703,7 +703,7 @@ void WebServerService::pollHead(Slot &slot)
                 slot.lineOverflow = true;
             }
         }
-        if (consumed > 0U && slot.socket.pcb != nullptr)
+        if (consumed != 0U && slot.socket.pcb != nullptr)
         {
             tcp_recved(slot.socket.pcb, consumed);
         }
@@ -800,7 +800,7 @@ size_t WebServerService::readSlot(Slot &slot, std::span<uint8_t> dst)
         pbuf *const head{slot.socket.rxHead};
         const size_t avail{static_cast<size_t>(head->len - slot.socket.rxOffset)};
         const size_t chunk{std::min(dst.size() - copied, avail)};
-        if (chunk > 0U)
+        if (chunk != 0U)
         {
             std::memcpy(dst.data() + copied, static_cast<const uint8_t *>(head->payload) + slot.socket.rxOffset, chunk);
             copied += chunk;
@@ -818,7 +818,7 @@ size_t WebServerService::readSlot(Slot &slot, std::span<uint8_t> dst)
             slot.socket.rxOffset = 0U;
         }
     }
-    if (copied > 0U && slot.socket.pcb != nullptr)
+    if (copied != 0U && slot.socket.pcb != nullptr)
     {
         tcp_recved(slot.socket.pcb, static_cast<uint16_t>(copied));
     }

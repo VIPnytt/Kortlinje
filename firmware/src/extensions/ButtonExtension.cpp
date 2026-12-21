@@ -3,41 +3,60 @@
 #include "extensions/AlarmExtension.h"
 #include "extensions/PlaylistExtension.h"
 #include "services/DisplayService.h"
-#include "services/ModesService.h"
 
 #include <algorithm>
 #include <hardware/adc.h>
+#include <hardware/dma.h>
 #include <hardware/irq.h>
 #include <iterator>
 #include <pico/platform.h>
 
 namespace Button
 {
-constexpr uint32_t bursts{0b1U << 3U};
-constexpr uint dma15{NUM_DMA_CHANNELS - 1U};
-constexpr float divider{static_cast<float>(0xFFFFU)};
+constexpr uint dmaDiscard{5U};
+constexpr uint dmaSample{dmaDiscard + 1U};
+constexpr uint32_t dmaMask{(0b1U << dmaDiscard) | (0b1U << dmaSample)};
+constexpr uint32_t discardCount{2U};
+constexpr uint32_t minIdle{ButtonExtension::samples * (0b1U << 11U)};
+constexpr float divider{7'499.F};
+
+alignas(4U) uint32_t sink{0U};
 } // namespace Button
 
-void ButtonExtension::configure() { dma_channel_claim(Button::dma15); }
+void ButtonExtension::configure() { dma_claim_mask(Button::dmaMask); }
 
 void ButtonExtension::begin()
 {
     adc_init();
     adc_gpio_init(Kortlinje::pin::button_rear);
     adc_gpio_init(Kortlinje::pin::button_top);
-    adc_select_input(rear.input);
     adc_fifo_setup(true, true, 1U, false, false);
     adc_set_clkdiv(Button::divider);
-    dma_channel_config_t config{dma_channel_get_default_config(Button::dma15)};
-    channel_config_set_read_increment(&config, false);
-    channel_config_set_write_increment(&config, false);
-    channel_config_set_dreq(&config, dreq_num_rp2350::DREQ_ADC);
-    channel_config_set_transfer_data_size(&config, dma_channel_transfer_size::DMA_SIZE_16);
+    dma_channel_config_t discardConfig{dma_channel_get_default_config(Button::dmaDiscard)};
+    channel_config_set_read_increment(&discardConfig, false);
+    channel_config_set_write_increment(&discardConfig, false);
+    channel_config_set_dreq(&discardConfig, dreq_num_rp2350::DREQ_ADC);
+    channel_config_set_transfer_data_size(&discardConfig, dma_channel_transfer_size::DMA_SIZE_32);
+    channel_config_set_irq_quiet(&discardConfig, true);
+    channel_config_set_sniff_enable(&discardConfig, false);
+    channel_config_set_chain_to(&discardConfig, Button::dmaSample);
+    dma_channel_configure(
+        Button::dmaDiscard, &discardConfig, &Button::sink, &adc_hw->fifo, Button::discardCount, false);
+    dma_channel_config_t sampleConfig{dma_channel_get_default_config(Button::dmaSample)};
+    channel_config_set_read_increment(&sampleConfig, false);
+    channel_config_set_write_increment(&sampleConfig, false);
+    channel_config_set_dreq(&sampleConfig, dreq_num_rp2350::DREQ_ADC);
+    channel_config_set_transfer_data_size(&sampleConfig, dma_channel_transfer_size::DMA_SIZE_32);
+    channel_config_set_sniff_enable(&sampleConfig, true);
+    dma_channel_configure(Button::dmaSample, &sampleConfig, &Button::sink, &adc_hw->fifo, samples, false);
+    dma_sniffer_enable(Button::dmaSample, DMA_SNIFF_CTRL_CALC_VALUE_SUM, true);
+    dma_sniffer_set_byte_swap_enabled(false);
+    dma_sniffer_set_output_invert_enabled(false);
+    dma_sniffer_set_output_reverse_enabled(false);
     irq_set_exclusive_handler(irq_num_rp2350::DMA_IRQ_1, &onIrq);
+    dma_channel_set_irq1_enabled(Button::dmaSample, true);
     irq_set_enabled(irq_num_rp2350::DMA_IRQ_1, true);
-    dma_channel_set_irq1_enabled(Button::dma15, true);
-    dma_channel_configure(Button::dma15, &config, &raw, &adc_hw->fifo, Button::bursts, true);
-    adc_run(true);
+    startScan();
 }
 
 void ButtonExtension::handle()
@@ -57,84 +76,98 @@ void ButtonExtension::handle()
     }
 }
 
+void __time_critical_func(ButtonExtension::startScan)()
+{
+    adc_run(false);
+    adc_fifo_drain();
+    adc_select_input(active->input);
+    dma_sniffer_set_data_accumulator(0U);
+    dma_channel_start(Button::dmaDiscard);
+    adc_run(true);
+}
+
 void __time_critical_func(ButtonExtension::onIrq)()
 {
-    dma_channel_acknowledge_irq1(Button::dma15);
+    dma_channel_acknowledge_irq1(Button::dmaSample);
+    const uint32_t sum{dma_sniffer_get_data_accumulator()};
     Ladder &ladder{*active};
-    const ButtonPress _state{ladder.state};
-    const uint16_t _raw{raw};
-    if (_raw >= ladder.idle - ladder.margin && _raw <= ladder.idle)
+    active = (active == &rear) ? &top : &rear;
+    startScan();
+    ButtonPress next{ButtonPress::UNKNOWN};
+    if (ladder.idle == 0U || sum > ladder.idle)
     {
-        ladder.state = ButtonPress::NONE;
-        if (ladder.state == _state)
+        if (sum >= Button::minIdle)
+        {
+            ladder.idle = sum;
+            ladder.high = (sum * 3U) / 4U;
+            ladder.medium = (sum * 2U) / 3U;
+            ladder.low = sum / 2U;
+            ladder.margin = (ladder.high - ladder.medium) / 3U;
+        }
+    }
+    else if (sum >= ladder.idle - ladder.margin)
+    {
+        next = ButtonPress::NONE;
+    }
+    else if (sum >= ladder.high - ladder.margin && sum <= ladder.high + ladder.margin)
+    {
+        next = ladder._high;
+    }
+    else if (sum >= ladder.medium - ladder.margin && sum <= ladder.medium + ladder.margin)
+    {
+        next = ladder._medium;
+    }
+    else if (sum >= ladder.low - ladder.margin && sum <= ladder.low + ladder.margin)
+    {
+        next = ladder._low;
+    }
+    else if (sum <= ladder.margin)
+    {
+        next = ladder._zero;
+    }
+    const ButtonPress prev{ladder.state};
+    ladder.state = next;
+    if (next == ButtonPress::NONE)
+    {
+        if (prev == ButtonPress::NONE)
         {
             ladder.pressed = false;
         }
     }
-    else if (_raw >= ladder.high - ladder.margin && _raw <= ladder.high + ladder.margin)
+    else if (next != ButtonPress::UNKNOWN && !ladder.pressed && next == prev)
     {
-        ladder.state = ladder._high;
-        if (!ladder.pressed && ladder.state == _state)
-        {
-            ladder.pressed = true;
-            ladder.ready = true;
-        }
+        ladder.pressed = true;
+        ladder.ready = true;
     }
-    else if (_raw >= ladder.medium - ladder.margin && _raw <= ladder.medium + ladder.margin)
+}
+
+uint32_t ButtonExtension::readSamples(uint input)
+{
+    adc_fifo_drain();
+    adc_select_input(input);
+    dma_channel_acknowledge_irq1(Button::dmaSample);
+    dma_sniffer_set_data_accumulator(0U);
+    dma_channel_start(Button::dmaDiscard);
+    adc_run(true);
+    while (!dma_channel_get_irq1_status(Button::dmaSample))
     {
-        ladder.state = ladder._medium;
-        if (!ladder.pressed && ladder.state == _state)
-        {
-            ladder.pressed = true;
-            ladder.ready = true;
-        }
+        tight_loop_contents();
     }
-    else if (_raw >= ladder.low - ladder.margin && _raw <= ladder.low + ladder.margin)
-    {
-        ladder.state = ladder._low;
-        if (!ladder.pressed && ladder.state == _state)
-        {
-            ladder.pressed = true;
-            ladder.ready = true;
-        }
-    }
-    else if (_raw <= ladder.margin)
-    {
-        ladder.state = ladder._zero;
-        if (!ladder.pressed && ladder.state == _state)
-        {
-            ladder.pressed = true;
-            ladder.ready = true;
-        }
-    }
-    else
-    {
-        ladder.state = ButtonPress::UNKNOWN;
-        if (_raw > ladder.idle)
-        {
-            ladder.idle = _raw;
-            ladder.high = ladder.idle * 3U / 4U;
-            ladder.medium = ladder.idle * 2U / 3U;
-            ladder.low = ladder.idle / 2U;
-            ladder.margin = static_cast<uint8_t>((ladder.high - ladder.medium) / 3U);
-        }
-    }
-    active = (active == &rear) ? &top : &rear;
-    adc_select_input(active->input);
-    dma_channel_set_trans_count(Button::dma15, Button::bursts, true);
+    adc_run(false);
+    dma_channel_acknowledge_irq1(Button::dmaSample);
+    adc_fifo_drain();
+    return dma_sniffer_get_data_accumulator();
 }
 
 void ButtonExtension::releaseAdc()
 {
-    adc_select_input(active->input);
     adc_fifo_setup(true, true, 1U, false, false);
-    adc_fifo_drain();
     adc_set_clkdiv(Button::divider);
-    dma_channel_acknowledge_irq1(Button::dma15);
+    dma_channel_acknowledge_irq1(Button::dmaDiscard);
+    dma_channel_acknowledge_irq1(Button::dmaSample);
     irq_clear(irq_num_rp2350::DMA_IRQ_1);
+    startScan();
     irq_set_enabled(irq_num_rp2350::DMA_IRQ_1, true);
-    dma_channel_set_trans_count(Button::dma15, Button::bursts, true);
-    adc_run(true);
 }
 
 bool ButtonExtension::tryAcquireAdc(bool force)
@@ -150,14 +183,23 @@ bool ButtonExtension::tryAcquireAdc(bool force)
     {
         tight_loop_contents();
     }
-    dma_channel_abort(Button::dma15);
-    dma_channel_acknowledge_irq1(Button::dma15);
+    hw_clear_bits(&dma_channel_hw_addr(Button::dmaDiscard)->al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+    hw_clear_bits(&dma_channel_hw_addr(Button::dmaSample)->al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+    dma_channel_abort(Button::dmaDiscard);
+    dma_channel_abort(Button::dmaSample);
+    dma_channel_acknowledge_irq1(Button::dmaDiscard);
+    dma_channel_acknowledge_irq1(Button::dmaSample);
     irq_clear(irq_num_rp2350::DMA_IRQ_1);
+    hw_set_bits(&dma_channel_hw_addr(Button::dmaDiscard)->al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
+    hw_set_bits(&dma_channel_hw_addr(Button::dmaSample)->al1_ctrl, DMA_CH0_CTRL_TRIG_EN_BITS);
     adc_fifo_drain();
+    adc_set_clkdiv(0.F);
     if (force)
     {
         rear.ready = false;
         top.ready = false;
+        rear.state = ButtonPress::UNKNOWN;
+        top.state = ButtonPress::UNKNOWN;
     }
     return true;
 }
@@ -222,10 +264,10 @@ void ButtonExtension::minus()
         DisplayService::setPower(true);
         return;
     }
-    const auto it{std::ranges::lower_bound(steps, DisplayService::getBrightness())};
-    if (it != steps.begin())
+    const auto step{std::ranges::lower_bound(steps, DisplayService::getBrightness())};
+    if (step != steps.begin())
     {
-        DisplayService::setBrightness(*std::prev(it));
+        DisplayService::setBrightness(*std::prev(step));
     }
 }
 
@@ -236,10 +278,10 @@ void ButtonExtension::plus()
         DisplayService::setPower(true);
         return;
     }
-    const auto it{std::ranges::upper_bound(steps, DisplayService::getBrightness())};
-    if (it != steps.end())
+    const auto step{std::ranges::upper_bound(steps, DisplayService::getBrightness())};
+    if (step != steps.end())
     {
-        DisplayService::setBrightness(*it);
+        DisplayService::setBrightness(*step);
     }
 }
 

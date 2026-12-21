@@ -109,7 +109,6 @@ private:
             0b011110U,
         },
     }};
-
     // U+0049 I LATIN CAPITAL LETTER I
     static constexpr std::array<uint8_t, 7U> latinCapitalLetterI{
         0b111111U,
@@ -120,7 +119,6 @@ private:
         0b001100U,
         0b111111U,
     };
-
     // U+004F O LATIN CAPITAL LETTER O
     static constexpr std::array<uint8_t, 7U> latinCapitalLetterO{
         0b011110U,
@@ -131,7 +129,6 @@ private:
         0b111111U,
         0b011110U,
     };
-
     // U+006F o LATIN SMALL LETTER O
     static constexpr std::array<uint8_t, 5U> latinSmallLetterO{
         0b01110U,

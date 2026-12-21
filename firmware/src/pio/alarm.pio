@@ -1,12 +1,24 @@
+.pio_version 1
+
 .program alarm
 .side_set 1 opt
+.out 1 right manual 32
+.fifo tx
+.define public HALF_OVERHEAD 3
+.define public CYCLE_BITS 13
+.define public HALF_BITS 18
+
 .wrap_target
-    mov    osr, y
-slot:
-    mov    x, isr
+    pull   block
+    out    y, CYCLE_BITS
+    out    isr, HALF_BITS
 wave:
     mov    pins, osr
-    jmp    x--, wave       side 0
-    out    null, 1
-    jmp    !osre, slot
+    mov    x, isr
+high_loop:
+    jmp    x--, high_loop
+    mov    x, isr   side 0
+low_loop:
+    jmp    x--, low_loop
+    jmp    y--, wave
 .wrap

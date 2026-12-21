@@ -43,7 +43,7 @@ void OtaExtension::onPost(WebServerService::Request &request)
         request.sendContinue();
     }
     static constexpr uint64_t dataTimeout{0b1ULL << 23U};
-    std::array<uint8_t, 1'024U> buffer{};
+    std::array<uint8_t, 0b1U << 10U> buffer{};
     size_t remaining{contentLength};
     absolute_time_t deadline{make_timeout_time_us(dataTimeout)};
     bool ok{true};
@@ -52,7 +52,7 @@ void OtaExtension::onPost(WebServerService::Request &request)
         watchdog_update();
         const size_t toRead{std::min(remaining, buffer.size())};
         const size_t count{request.read(std::span{buffer}.first(toRead))};
-        if (count > 0U)
+        if (count != 0U)
         {
             deadline = make_timeout_time_us(dataTimeout);
             if (Update.write(buffer.data(), count) != count)

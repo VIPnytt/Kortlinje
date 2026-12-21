@@ -1,36 +1,61 @@
-.program climate
+.pio_version 1
+
+.program climate_sample
 .side_set 1
-change:
+.in 1 left manual 32
+.out 0 right auto 32
+.define public PULSE_BITS 6
+.define public REST_BITS 26
+.define public REST_CYCLES 16
+.define public WAIT_CYCLES 2
+
+check_lo:
+    jmp    pin, wait_lo    side 1
+    nop                    side 1 [15]
+    in     pins, 1         side 1
+    jmp    y--, wait_hi    side 1
     push   noblock         side 0
-    mov    osr, y          side 0
 .wrap_target
 abort:
-    mov    isr, ~null      side 0
-    in     null, 17        side 0
-    mov    x, ::isr        side 0
+    out    x, REST_BITS    side 0
 rest:
-    jmp    x--, rest       side 0 [15]
+    jmp    x--, rest       side 0 [REST_CYCLES - 1]
 public start:
-    set    y, 20           side 1
-    mov    isr, y          side 1
-    in     null, 1         side 1
-    mov    y, isr          side 1
-    in     null, 9         side 1
-    mov    x, isr          side 1
+    out    y, PULSE_BITS   side 1
+    mov    x, osr          side 1
 wait_hi:
     jmp    pin, check_lo   side 1
     jmp    x--, wait_hi    side 1
     jmp    abort           side 1
 wait_lo:
     jmp    x--, check_lo   side 1
-    jmp    abort           side 1
-check_lo:
-    jmp    pin, wait_lo    side 1
-    nop                    side 1 [15]
-    nop                    side 1 [15]
-    in     pins, 1         side 1
-    jmp    y--, wait_hi    side 1
-    mov    y, isr          side 0
-    mov    x, osr          side 0
-    jmp    x != y, change  side 0
+.wrap
+
+.program climate_check
+.out 0 right auto 8
+.wrap_target
+fail:
+    out    y, 8
+next_byte:
+    out    x, 8
+dec_byte:
+    jmp    y--, sub_byte
+sub_byte:
+    jmp    x--, dec_byte
+    jmp    !osre, next_byte
+    mov    osr, y
+    out    x, 8
+    jmp    x--, fail
+    push   noblock
+.wrap
+
+.program climate_cache
+.in 32 left auto 32
+.out 0 right auto 32
+changed:
+    mov    y, x
+    in     x, 32
+.wrap_target
+    out    x, 32
+    jmp    x != y, changed
 .wrap

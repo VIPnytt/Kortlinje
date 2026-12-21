@@ -60,8 +60,6 @@ jobs:
           host = '127.0.0.1'
           password = 'redacted'
           username = 'redacted'
-          [ota]
-          password = 'redacted'
           [pin]
           audio_buzzer = 1
           button_rear = 26

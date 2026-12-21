@@ -100,7 +100,7 @@ int HttpHandler::head(const char *url, std::string &location)
     http.setUserAgent(userAgent);
     const int status{http.sendRequest("HEAD")};
     const auto &_location{http.getLocation()};
-    if (_location.length() > 0U)
+    if (_location.length() != 0U)
     {
         location.assign(_location.c_str(), _location.length());
     }

@@ -1,7 +1,6 @@
 #include "extensions/MqttExtension.h"
 
 #include "constants/HomeAssistant.h"
-#include "constants/board.h"
 #include "services/ConnectivityService.h"
 #include "services/DeviceService.h"
 #include "services/DisplayService.h"
@@ -63,7 +62,7 @@ void MqttExtension::handle()
                 closeConnection();
                 return;
             }
-            if (available > 0U)
+            if (available != 0U)
             {
                 if (lwmqtt_yield(&client, available, commandTimeoutMs) != lwmqtt_err_t::LWMQTT_SUCCESS)
                 {
@@ -244,7 +243,7 @@ void MqttExtension::discover()
     cyw43_arch_lwip_end();
     device[HomeAssistant::Abbreviations::Device::connections][1U][0U].set("mac");
     device[HomeAssistant::Abbreviations::Device::connections][1U][1U].set(formatMac(mac));
-    device[HomeAssistant::Abbreviations::Device::hw_version].set(Kortlinje::board::type);
+    device[HomeAssistant::Abbreviations::Device::hw_version].set(Kortlinje::device::variant);
     device[HomeAssistant::Abbreviations::Device::identifiers][0U].set(std::format("0x{}", chipId.data()));
     device[HomeAssistant::Abbreviations::Device::manufacturer].set("IKEA");
     device[HomeAssistant::Abbreviations::Device::model].set("Kortlinje");
@@ -362,7 +361,7 @@ lwmqtt_err_t MqttExtension::onNetworkRead(void *reference, uint8_t *buffer, size
                     net.rxOffset = 0U;
                 }
             }
-            if (copied > 0U && net.pcb != nullptr)
+            if (copied != 0U && net.pcb != nullptr)
             {
                 tcp_recved(net.pcb, static_cast<uint16_t>(copied));
             }

@@ -50,7 +50,7 @@
 
 void ModesService::configure()
 {
-    alarmPool = alarm_pool_create_on_timer_with_unused_hardware_alarm(alarm_pool_timer_for_timer_num(1U), 0b1U << 2U);
+    alarmPool = alarm_pool_create_on_timer_with_unused_hardware_alarm(alarm_pool_timer_for_timer_num(0U), 0b1U << 2U);
 }
 
 void ModesService::begin()

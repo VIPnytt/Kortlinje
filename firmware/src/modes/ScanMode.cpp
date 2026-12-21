@@ -29,7 +29,6 @@ void ScanMode::handle()
 
 bool __time_critical_func(ScanMode::onTimer)(repeating_timer *rt)
 {
-    ScanMode *self{static_cast<ScanMode *>(rt->user_data)};
-    self->tick = true;
+    static_cast<ScanMode *>(rt->user_data)->tick = true;
     return true;
 }

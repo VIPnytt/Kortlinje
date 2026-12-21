@@ -36,11 +36,13 @@ void DeviceService::begin0()
     extensions.begin();
     ready.store(true, std::memory_order_release);
     __sev();
+    adc_set_temp_sensor_enabled(true);
     release();
 }
 
 void DeviceService::begin1()
 {
+    display.configure();
     modes.configure();
     display.begin();
     fonts.begin();
@@ -104,25 +106,6 @@ void DeviceService::handle1()
     display.flush();
 }
 
-uint16_t DeviceService::getSamples()
-{
-    sleep_us(0b1ULL << 4U);
-    adc_fifo_drain();
-    adc_run(true);
-    uint16_t sum{0U};
-    for (uint8_t idx{0U}; idx < samples; ++idx)
-    {
-        sum += adc_fifo_get_blocking();
-    }
-    adc_run(false);
-    while ((adc_hw->cs & ADC_CS_READY_BITS) == 0U)
-    {
-        tight_loop_contents();
-    }
-    adc_fifo_drain();
-    return sum;
-}
-
 JsonObjectConst DeviceService::getTransmits() { return transmits.as<JsonObjectConst>(); }
 
 bool DeviceService::isAbnormalReset() { return abnormalReset; }
@@ -130,8 +113,7 @@ bool DeviceService::isAbnormalReset() { return abnormalReset; }
 int64_t __time_critical_func(DeviceService::onAlarm)(alarm_id_t id, void *user_data)
 {
     static_cast<void>(id);
-    auto *self{static_cast<DeviceService *>(user_data)};
-    self->sensorsPending = true;
+    static_cast<DeviceService *>(user_data)->sensorsPending = true;
     return 0LL;
 }
 
@@ -201,16 +183,11 @@ void DeviceService::readSensors()
         return;
     }
     sensorsPending = false;
-    adc_set_clkdiv(0.F);
-    adc_fifo_setup(true, false, 0U, false, false);
-    adc_set_temp_sensor_enabled(true);
-    adc_select_input(4U);
-    const uint16_t sumTemperature{getSamples()};
-    adc_set_temp_sensor_enabled(false);
     voltage = readVsys();
+    const uint32_t sumTemperature{ButtonExtension::readSamples(4U)};
     ButtonExtension::releaseAdc();
     const float _temperature{static_cast<float>(sumTemperature) *
-                             (3.3F / static_cast<float>(samples * ((0b1U << 12U) - 1U)))};
+                             (3.3F / static_cast<float>(ButtonExtension::samples * (0b1U << 12U)))};
     if constexpr (Kortlinje::device::temperature_unit == "°C")
     {
         temperature = 27.F - ((_temperature - .706F) * (1.F / 1.721e-3F));
@@ -229,14 +206,12 @@ void DeviceService::readSensors()
 
 float DeviceService::readVsys()
 {
-    adc_set_clkdiv(0.F);
-    adc_fifo_setup(true, false, 0U, false, false);
     cyw43_thread_enter();
     adc_gpio_init(29U);
-    adc_select_input(3U);
-    const uint16_t sumVsys{getSamples()};
+    sleep_us(0b1ULL << 5U);
+    const uint32_t sumVsys{ButtonExtension::readSamples(3U)};
     cyw43_thread_exit();
-    return static_cast<float>(sumVsys) * (9.9F / static_cast<float>(samples * ((0b1U << 12U) - 1U)));
+    return static_cast<float>(sumVsys) * (9.9F / static_cast<float>(ButtonExtension::samples * (0b1U << 12U)));
 }
 
 void DeviceService::receive(JsonObjectConst payload, std::string_view source, std::string_view destination)

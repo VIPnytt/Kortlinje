@@ -2,7 +2,7 @@ import { mdiProgressUpload } from "@mdi/js";
 import type { Component } from "solid-js";
 import { Icon } from "../components/Icon";
 import { Tooltip } from "../components/Tooltip";
-import { ARDUINO_VARIANT } from "../constants/secrets";
+import { DEVICE_VARIANT } from "../constants/secrets";
 import { name as ExtensionsName } from "../services/Extensions";
 
 export const name = "OTA";
@@ -44,9 +44,9 @@ const MainComponent: Component = () => (
             &nbsp;for <span class="italic">over-the-air</span> updates:
           </div>
           <div class="font-mono text-sm  whitespace-nowrap">
-            [env:{ARDUINO_VARIANT}]
+            [env:{DEVICE_VARIANT}]
             <br />
-            board = {ARDUINO_VARIANT}
+            board = {DEVICE_VARIANT}
             <br />
             upload_protocol = custom
           </div>

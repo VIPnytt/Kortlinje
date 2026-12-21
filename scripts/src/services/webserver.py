@@ -45,10 +45,10 @@ class WebServer:
             "",
         ]
         for key, value in {
-            "ARDUINO_VARIANT": self.project.env.BoardConfig().get("build.variant"),
             "DEVICE_HOSTNAME": device.get("hostname"),
             "DEVICE_NAME": device.get("name"),
             "DEVICE_TEMPERATURE_UNIT": device.get("temperature_unit"),
+            "DEVICE_VARIANT": self.project.env.BoardConfig().get("build.variant"),
         }.items():
             if isinstance(value, bool):
                 ts_type = "boolean"

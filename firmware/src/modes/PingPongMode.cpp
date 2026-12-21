@@ -81,7 +81,7 @@ void PingPongMode::handle()
 int64_t __time_critical_func(PingPongMode::onAlarm)(alarm_id_t id, void *user_data)
 {
     static_cast<void>(id);
-    PingPongMode *self{static_cast<PingPongMode *>(user_data)};
+    auto *self{static_cast<PingPongMode *>(user_data)};
     self->tick = true;
     return self->interval;
 }

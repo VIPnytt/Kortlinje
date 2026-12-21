@@ -7,6 +7,7 @@
 #include "handlers/TextHandler.h"
 #include "services/DeviceService.h"
 #include "services/DisplayService.h"
+#include "services/ModesService.h"
 
 #include <algorithm>
 #include <array>
@@ -20,28 +21,21 @@ CountdownMode::~CountdownMode()
 {
     if (beeping)
     {
-        AlarmExtension::setBeep(false);
+        AlarmExtension::stop();
     }
 }
 
 /**
  * @brief Resets the countdown display state and blinking.
  */
-void CountdownMode::begin()
-{
-    beeping = false;
-    blink = 0U;
-    seconds = 0U;
-    minutes = 0U;
-    transmit();
-}
+void CountdownMode::begin() { transmit(); }
 
 /**
  * @brief Updates the countdown display and handles completion blinking and beep.
  *
  * Redraws the remaining minutes and seconds when they change. When the
- * countdown reaches zero, triggers a 1-second piezo beep, begins blinking the
- * display, and publishes a completion event.
+ * countdown reaches zero, triggers a 1-second solid piezo tone, begins blinking
+ * the display, and publishes a completion event.
  */
 void CountdownMode::handle()
 {
@@ -54,12 +48,13 @@ void CountdownMode::handle()
     const int64_t clamped{std::clamp<int64_t>(totalSeconds, 0LL, (99LL * 60LL) + 59LL)};
     const uint8_t relMinutes{static_cast<uint8_t>(clamped / 60LL)};
     const uint8_t relSeconds{static_cast<uint8_t>(clamped % 60LL)};
-    if (relSeconds != seconds || relMinutes != minutes)
+    const bool expired{relMinutes == 0U && relSeconds == 0U && active.exchange(false, std::memory_order_acq_rel)};
+    if (expired || relSeconds != seconds || relMinutes != minutes)
     {
         if (beeping)
         {
             beeping = false;
-            AlarmExtension::setBeep(false);
+            AlarmExtension::stop();
         }
         minutes = relMinutes;
         seconds = relSeconds;
@@ -67,11 +62,11 @@ void CountdownMode::handle()
         DisplayService::fillFrame(false);
         const KortlinjeFont font{};
         TextHandler(std::format("{:02d}:{:02d}", minutes, seconds), font).draw();
-        if (minutes == 0U && seconds == 0U)
+        if (expired && totalSeconds >= -3LL)
         {
             beeping = true;
             blink = 0xFEU;
-            AlarmExtension::setBeep(true);
+            AlarmExtension::play(pattern);
             JsonDocument doc{};
             doc["event"].set("done");
             DeviceService::transmit(doc.as<JsonObjectConst>(), name, false);
@@ -79,12 +74,11 @@ void CountdownMode::handle()
     }
     else if (blink != 0U)
     {
-        if (beeping)
+        --blink;
+        if (beeping && blink <= 0xFCU)
         {
             beeping = false;
-            AlarmExtension::setBeep(false);
         }
-        --blink;
         DisplayService::invertFrame();
     }
     if (totalSeconds > 0LL || blink != 0U)
@@ -124,7 +118,7 @@ void CountdownMode::onHomeAssistant(JsonDocument &discovery, std::string_view un
 /**
  * @brief Updates the countdown target time from a received payload.
  *
- * @param payload Payload containing a duration in seconds or a local clock timestamp (HH:MM:SS).
+ * @param payload Payload containing a duration in seconds or a local clock timestamp (HH:MM or HH:MM:SS).
  * @param source Origin of the payload.
  */
 void CountdownMode::onReceive(JsonObjectConst payload, std::string_view source)
@@ -133,6 +127,7 @@ void CountdownMode::onReceive(JsonObjectConst payload, std::string_view source)
     if (payload["time"].is<uint32_t>())
     {
         epoch.store(time(nullptr) + static_cast<time_t>(payload["time"].as<uint32_t>()), std::memory_order_release);
+        active.store(true, std::memory_order_release);
         tick = true;
         transmit();
     }
@@ -149,14 +144,21 @@ void CountdownMode::onReceive(JsonObjectConst payload, std::string_view source)
             return;
         }
         const auto [minEnd, minErr]{std::from_chars(hourEnd + 1, end, minute)};
-        if (minErr != std::errc{} || minEnd == end || *minEnd != ':' || minute < 0 || minute >= 60)
+        if (minErr != std::errc{} || minute < 0 || minute >= 60)
         {
             return;
         }
-        const auto [secEnd, secErr]{std::from_chars(minEnd + 1, end, second)};
-        if (secErr != std::errc{} || secEnd != end || second < 0 || second >= 60)
+        if (minEnd != end)
         {
-            return;
+            if (*minEnd != ':')
+            {
+                return;
+            }
+            const auto [secEnd, secErr]{std::from_chars(minEnd + 1, end, second)};
+            if (secErr != std::errc{} || secEnd != end || second < 0 || second >= 60)
+            {
+                return;
+            }
         }
         const time_t now{time(nullptr)};
         tm local{};
@@ -167,13 +169,14 @@ void CountdownMode::onReceive(JsonObjectConst payload, std::string_view source)
             local.tm_sec = second;
             local.tm_isdst = -1;
             time_t target{mktime(&local)};
-            if (target < now)
+            if (target <= now)
             {
                 ++local.tm_mday;
                 local.tm_isdst = -1;
                 target = mktime(&local);
             }
             epoch.store(target, std::memory_order_release);
+            active.store(true, std::memory_order_release);
             tick = true;
             transmit();
         }

@@ -20,7 +20,6 @@ void BlinkMode::handle()
 
 bool __time_critical_func(BlinkMode::onTimer)(repeating_timer *rt)
 {
-    auto *self{static_cast<BlinkMode *>(rt->user_data)};
-    self->tick = true;
+    static_cast<BlinkMode *>(rt->user_data)->tick = true;
     return true;
 }

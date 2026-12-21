@@ -175,8 +175,7 @@ constexpr std::array<char, 28U> WebSocketExtension::makeAcceptKey(std::string_vi
 int64_t __time_critical_func(WebSocketExtension::onAlarm)(alarm_id_t id, void *user_data)
 {
     static_cast<void>(id);
-    auto *self{static_cast<WebSocketExtension *>(user_data)};
-    self->pending = true;
+    static_cast<WebSocketExtension *>(user_data)->pending = true;
     return 0LL;
 }
 
@@ -512,7 +511,7 @@ size_t WebSocketExtension::readSocket(Slot &slot, std::span<uint8_t> dst)
         pbuf *const head{slot.socket.rxHead};
         const size_t avail{static_cast<size_t>(head->len - slot.socket.rxOffset)};
         const size_t chunk{std::min(dst.size() - copied, avail)};
-        if (chunk > 0U)
+        if (chunk != 0U)
         {
             std::memcpy(dst.data() + copied, static_cast<const uint8_t *>(head->payload) + slot.socket.rxOffset, chunk);
             copied += chunk;
@@ -530,7 +529,7 @@ size_t WebSocketExtension::readSocket(Slot &slot, std::span<uint8_t> dst)
             slot.socket.rxOffset = 0U;
         }
     }
-    if (copied > 0U && slot.socket.pcb != nullptr)
+    if (copied != 0U && slot.socket.pcb != nullptr)
     {
         tcp_recved(slot.socket.pcb, static_cast<uint16_t>(copied));
     }

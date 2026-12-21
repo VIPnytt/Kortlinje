@@ -8,7 +8,6 @@ class MicroFont final : public FontModule
 {
 private:
     static constexpr std::array<uint8_t, 1U> quotationMark{0b11U}; // U+0022 " QUOTATION MARK
-
     // U+0027 ' APOSTROPHE
     // U+002A * ASTERISK
     // U+002C , COMMA
@@ -16,7 +15,6 @@ private:
     // U+0060 ` GRAVE ACCENT
     // U+00B0 ° DEGREE SIGN
     static constexpr std::array<uint8_t, 1U> apostrophe{0b1U};
-
     static constexpr std::array<std::array<uint8_t, 3U>, 2U> leftParenthesis_rightParenthesis{{
         // U+0028 ( LEFT PARENTHESIS
         {
@@ -31,18 +29,15 @@ private:
             0b10U,
         },
     }};
-
     // U+002B + PLUS SIGN
     static constexpr std::array<uint8_t, 3U> plusSign{
         0b010U,
         0b111U,
         0b010U,
     };
-
     // U+002D - HYPHEN-MINUS
     // U+005F _ LOW LINE
     static constexpr std::array<uint8_t, 1U> hyphenMinus{0b111U};
-
     static constexpr std::array<std::array<uint8_t, 3U>, 16U> solidus_greaterThanSign{{
         // U+002F / SOLIDUS
         {
@@ -141,7 +136,6 @@ private:
             0b10U,
         },
     }};
-
     static constexpr std::array<std::array<uint8_t, 3U>, 26U> latinLetterA_latinLetterZ{{
         // U+0041 A LATIN CAPITAL LETTER A
         // U+0061 a LATIN SMALL LETTER A
@@ -326,7 +320,6 @@ private:
             0b011U,
         },
     }};
-
     static constexpr std::array<std::array<uint8_t, 3U>, 3U> leftSquareBracket_rightSquareBracket{{
         // U+005B [ LEFT SQUARE BRACKET
         {
@@ -347,13 +340,11 @@ private:
             0b11U,
         },
     }};
-
     // U+005E ^ CIRCUMFLEX ACCENT
     static constexpr std::array<uint8_t, 2U> circumflexAccent{
         0b010U,
         0b101U,
     };
-
     static constexpr std::array<std::array<uint8_t, 3U>, 3U> leftCurlyBracket_rightCurlyBracket{{
         // U+007B { LEFT CURLY BRACKET
         {

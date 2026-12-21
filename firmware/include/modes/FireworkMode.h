@@ -19,8 +19,6 @@ private:
 
     alarm_id_t alarmId{0};
 
-    void addAlarm(uint64_t delayUs);
-
     [[nodiscard]] static int64_t onAlarm(alarm_id_t id, void *user_data);
 
 public:

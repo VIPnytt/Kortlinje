@@ -50,8 +50,7 @@ bool MirrorExtension::isStreaming() const { return streaming; }
 int64_t __time_critical_func(MirrorExtension::onAlarm)(alarm_id_t id, void *user_data)
 {
     static_cast<void>(id);
-    auto *self{static_cast<MirrorExtension *>(user_data)};
-    self->tick = true;
+    static_cast<MirrorExtension *>(user_data)->tick = true;
     return 0LL;
 }
 

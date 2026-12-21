@@ -6,6 +6,7 @@
 /.ruff_cache
 /.venv
 /.vscode
+/build
 /compile_commands.json
 /firmware/include/constants/Kortlinje.h
 /firmware/include/constants/board.h

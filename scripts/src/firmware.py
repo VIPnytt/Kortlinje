@@ -27,6 +27,7 @@ class Firmware:
             "°F": "TEMPERATURE_FAHRENHEIT",
         }
         device = self.project.toml.setdefault("device", {})
+        device["variant"] = self.project.env.BoardConfig().get("build.variant")
         unit = device.get("temperature_unit")
         if unit not in units:
             if unit is not None:
@@ -56,7 +57,6 @@ class Firmware:
                 ("ARDUINOJSON_ENABLE_PROGMEM", 0),
                 ("ARDUINOJSON_USE_DOUBLE", 0),
                 ("DEBUG_RP2040_PORT", "Serial"),
-                ("PICO_TIME_DEFAULT_ALARM_POOL_MAX_TIMERS", 2**5),
                 "PIO_FRAMEWORK_ARDUINO_ENABLE_BLUETOOTH",
             ],
             LINKFLAGS=[

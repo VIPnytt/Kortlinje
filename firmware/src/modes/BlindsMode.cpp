@@ -29,7 +29,7 @@ void BlindsMode::handle()
         {
             DisplayService::fillColumn(x, true);
         }
-        if (modulo >= moduloMax)
+        if (modulo == moduloMax)
         {
             direction = false;
         }

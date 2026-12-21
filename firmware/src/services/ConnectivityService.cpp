@@ -42,16 +42,14 @@ WiFiMulti &getMulti()
  */
 void ConnectivityService::begin()
 {
+    gpio_set_pulls(Kortlinje::pin::button_rear, false, false);
+    gpio_init(Kortlinje::pin::button_rear);
     WiFi.setHostname(Kortlinje::device::hostname.data());
     setenv("TZ", Kortlinje::time::posix.data(), 1);
     tzset();
-    gpio_init(Kortlinje::pin::button_rear);
-    gpio_disable_pulls(Kortlinje::pin::button_rear);
-    gpio_set_dir(Kortlinje::pin::button_rear, gpio_dir::GPIO_IN);
-    sleep_us(0b1ULL << 4U);
-    const bool button{!gpio_get(Kortlinje::pin::button_rear)};
+    const bool button{gpio_get(Kortlinje::pin::button_rear)};
     gpio_deinit(Kortlinje::pin::button_rear);
-    button ? initHotspot() : initStation();
+    button ? initStation() : initHotspot();
     BluetoothLock lock{};
     bd_addr_t nullAddr{};
     gap_advertisements_set_params(0b1U << 8U, 0b1U << 9U, 3U, 0U, nullAddr, 7U, 0U);

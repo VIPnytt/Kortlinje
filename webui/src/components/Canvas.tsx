@@ -130,7 +130,6 @@ export const Canvas: Component<{
     }
     if (props.pixels[position.i] !== lit) {
       props.onPixel?.(position.x, position.y, lit);
-
       const newState = props.pixels.map((state, index) => (index === position.i ? lit : state));
       props.onFrame?.(newState);
     }

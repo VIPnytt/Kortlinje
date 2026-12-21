@@ -3,6 +3,7 @@
 #include "modules/ExtensionModule.h"
 
 #include <ArduinoJson.h>
+#include <string_view>
 
 class BatteryExtension final : public ExtensionModule
 {

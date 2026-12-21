@@ -46,8 +46,6 @@ private:
         bool retain{true};
     };
 
-    static constexpr uint8_t samples{(0b1U << 16U) / (0b1U << 12U)};
-
     static inline bool abnormalReset{false};
     volatile bool sensorsPending{true};
 
@@ -61,8 +59,6 @@ private:
     static inline std::atomic<bool> transmitPending{false};
 
     static inline std::atomic_flag transmitLock{};
-
-    repeating_timer_t timer{};
 
     std::string latest{};
 
@@ -85,8 +81,6 @@ private:
     void readSensors();
     void release();
     void transmit();
-
-    [[nodiscard]] static uint16_t getSamples();
 
     [[nodiscard]] static int64_t onAlarm(alarm_id_t id, void *user_data);
 };

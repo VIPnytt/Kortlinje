@@ -24,8 +24,8 @@ void DateMode::handle()
         DisplayService::fillFrame(false);
         const KortlinjeFont font{};
         TextHandler(months[static_cast<size_t>(month)], font).draw((Display::grid::columns / 2U) - 21U);
-        const TextHandler mm2{TextHandler(std::to_string(day), font)};
-        mm2.draw((Display::grid::columns / 2U) + 21U - mm2.getWidth());
+        const TextHandler _day{TextHandler(std::to_string(day), font)};
+        _day.draw((Display::grid::columns / 2U) + 21U - _day.getWidth());
     }
 }
 

@@ -13,20 +13,16 @@ private:
         0b111U,
         0b010U,
     };
-
     // U+002C , COMMA
     static constexpr std::array<uint8_t, 2U> comma{
         0b01U,
         0b10U,
     };
-
     // U+002D - HYPHEN-MINUS
     // U+005F _ LOW LINE
     static constexpr std::array<uint8_t, 1U> hyphenMinus{0b111U};
-
     // U+002E . FULL STOP
     static constexpr std::array<uint8_t, 1U> fullStop{0b1U};
-
     static constexpr std::array<std::array<uint8_t, 5U>, 10U> digitZero_digitNine{{
         // U+0030 0 DIGIT ZERO
         {
@@ -109,21 +105,18 @@ private:
             0b111U,
         },
     }};
-
     // U+003A : COLON
     static constexpr std::array<uint8_t, 3U> colon{
         0b1U,
         0b0U,
         0b1U,
     };
-
     // U+003D = EQUALS SIGN
     static constexpr std::array<uint8_t, 3U> equalsSign{
         0b111U,
         0b000U,
         0b111U,
     };
-
     static constexpr std::array<std::array<uint8_t, 5U>, 29U> latinCapitalLetterA_rightSquareBracket{{
         // U+0041 A LATIN CAPITAL LETTER A
         {
@@ -358,7 +351,6 @@ private:
             0b11U,
         },
     }};
-
     // U+0061 a LATIN SMALL LETTER A
     static constexpr std::array<uint8_t, 5U> latinSmallLetterA{
         0b110U,
@@ -367,7 +359,6 @@ private:
         0b101U,
         0b111U,
     };
-
     // U+0062 b LATIN SMALL LETTER B
     static constexpr std::array<uint8_t, 4U> latinSmallLetterB{
         0b100U,
@@ -375,14 +366,12 @@ private:
         0b101U,
         0b110U,
     };
-
     // U+0063 c LATIN SMALL LETTER C
     static constexpr std::array<uint8_t, 3U> latinSmallLetterC{
         0b011U,
         0b100U,
         0b011U,
     };
-
     // U+0064 d LATIN SMALL LETTER D
     static constexpr std::array<uint8_t, 4U> latinSmallLetterD{
         0b001U,
@@ -390,7 +379,6 @@ private:
         0b101U,
         0b011U,
     };
-
     static constexpr std::array<std::array<uint8_t, 5U>, 3U> latinSmallLetterE_latinSmallLetterG{{
         // U+0065 e LATIN SMALL LETTER E
         {
@@ -417,7 +405,6 @@ private:
             0b010U,
         },
     }};
-
     static constexpr std::array<std::array<uint8_t, 4U>, 2U> latinSmallLetterH_latinSmallLetterI{{
         // U+0068 h LATIN SMALL LETTER H
         {
@@ -434,7 +421,6 @@ private:
             0b1U,
         },
     }};
-
     // U+006A j LATIN SMALL LETTER J
     static constexpr std::array<uint8_t, 5U> latinSmallLetterJ{
         0b01U,
@@ -443,7 +429,6 @@ private:
         0b01U,
         0b10U,
     };
-
     static constexpr std::array<std::array<uint8_t, 4U>, 2U> latinSmallLetterK_latinSmallLetterL{{
         // U+006B k LATIN SMALL LETTER K
         {
@@ -460,7 +445,6 @@ private:
             0b1U,
         },
     }};
-
     static constexpr std::array<std::array<uint8_t, 3U>, 2U> latinSmallLetterM_latinSmallLetterN{{
         // U+006D m LATIN SMALL LETTER M
         {
@@ -475,7 +459,6 @@ private:
             0b101U,
         },
     }};
-
     static constexpr std::array<std::array<uint8_t, 4U>, 4U> latinSmallLetterO_latinSmallLetterR{{
         // U+006F o LATIN SMALL LETTER O
         {
@@ -506,7 +489,6 @@ private:
             0b100U,
         },
     }};
-
     // U+0073 s LATIN SMALL LETTER S
     static constexpr std::array<uint8_t, 5U> latinSmallLetterS{
         0b011U,
@@ -515,7 +497,6 @@ private:
         0b001U,
         0b110U,
     };
-
     // U+0074 t LATIN SMALL LETTER T
     static constexpr std::array<uint8_t, 4U> latinSmallLetterT{
         0b010U,
@@ -523,7 +504,6 @@ private:
         0b010U,
         0b011U,
     };
-
     static constexpr std::array<std::array<uint8_t, 3U>, 4U> latinSmallLetterU_latinSmallLetterX{{
         // U+0075 u LATIN SMALL LETTER U
         {
@@ -550,7 +530,6 @@ private:
             0b101U,
         },
     }};
-
     // U+0079 y LATIN SMALL LETTER Y
     static constexpr std::array<uint8_t, 4U> latinSmallLetterY{
         0b101U,
@@ -558,14 +537,12 @@ private:
         0b010U,
         0b010U,
     };
-
     // U+007A z LATIN SMALL LETTER Z
     static constexpr std::array<uint8_t, 3U> latinSmallLetterZ{
         0b111U,
         0b010U,
         0b111U,
     };
-
     // U+007C | VERTICAL LINE
     static constexpr std::array<uint8_t, 5U> verticalLine{
         0b1U,
@@ -574,13 +551,11 @@ private:
         0b1U,
         0b1U,
     };
-
     // U+00B0 ° DEGREE SIGN
     static constexpr std::array<uint8_t, 2U> degreeSign{
         0b11U,
         0b11U,
     };
-
     // U+03C0 π GREEK SMALL LETTER PI
     static constexpr std::array<uint8_t, 4U> greekSmallLetterPi{
         0b11111U,

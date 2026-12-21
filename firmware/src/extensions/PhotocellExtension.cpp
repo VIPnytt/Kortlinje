@@ -8,27 +8,53 @@
 #include "pio/photocell.pio.h"
 #include "services/DeviceService.h"
 #include "services/DisplayService.h"
-#include "services/ExtensionsService.h"
 
 #include <ArduinoJson.h>
-#include <hardware/clocks.h>
 #include <hardware/irq.h>
 #include <hardware/pio.h>
-#include <meta>
 #include <string>
 
 namespace Photocell
 {
-constexpr uint offset{PIO_INSTRUCTION_COUNT - photocell_program.length};
-constexpr uint offsetE9{PIO_INSTRUCTION_COUNT - photocell_e9_program.length};
+constexpr uint offset{0U};
 constexpr uint sm0{0U};
+constexpr uint32_t timeoutSeconds{30U};
+constexpr uint32_t holdLoops{static_cast<uint32_t>(((static_cast<uint64_t>(SYS_CLK_HZ) * timeoutSeconds) /
+                                                    (65'536ULL * static_cast<uint64_t>(photocell_HOLD_CYCLES))) -
+                                                   1ULL)};
+static_assert(holdLoops != 0U);
+constexpr uint32_t pollLoops{
+    []() consteval -> uint32_t
+    {
+        constexpr uint64_t targetTicks{static_cast<uint64_t>(SYS_CLK_HZ) * timeoutSeconds};
+        constexpr auto totalTicks{
+            [](uint64_t loops) consteval -> uint64_t
+            { return loops * (((loops + 1ULL) * static_cast<uint64_t>(photocell_e9_WAIT_CYCLES)) + 3ULL); }};
+        uint64_t low{1ULL};
+        uint64_t high{1ULL << 16U};
+        while (low < high)
+        {
+            const uint64_t mid{(low + high + 1ULL) / 2ULL};
+            if (totalTicks(mid) <= targetTicks)
+            {
+                low = mid;
+            }
+            else
+            {
+                high = mid - 1ULL;
+            }
+        }
+        return static_cast<uint32_t>(
+            (targetTicks - totalTicks(low)) <= (totalTicks(low + 1ULL) - targetTicks) ? low : (low + 1ULL));
+    }()};
+static_assert(pollLoops != 0U);
 } // namespace Photocell
 
 void PhotocellExtension::configure()
 {
     if constexpr (Kortlinje::board::type == "RP2350" && Kortlinje::board::revision <= 0xA2U)
     {
-        pio_add_program_at_offset(pio2, &photocell_e9_program, Photocell::offsetE9);
+        pio_add_program_at_offset(pio2, &photocell_e9_program, Photocell::offset);
     }
     else
     {
@@ -39,37 +65,33 @@ void PhotocellExtension::configure()
 
 void PhotocellExtension::begin()
 {
+    static_assert(Photocell::sm0 == 0U);
     ConfigHandler::get(name, "detecting", detecting);
     if constexpr (Kortlinje::board::type == "RP2350" && Kortlinje::board::revision <= 0xA2U)
     {
-        pio_sm_config config{photocell_e9_program_get_default_config(Photocell::offsetE9)};
+        pio_sm_config config{photocell_e9_program_get_default_config(Photocell::offset)};
+        sm_config_set_sideset_pin_base(&config, Kortlinje::pin::light_sense);
         sm_config_set_jmp_pin(&config, Kortlinje::pin::light_sense);
-        sm_config_set_sideset_pins(&config, Kortlinje::pin::light_sense);
-        sm_config_set_clkdiv_int_frac8(&config, clock_get_hz(clock_num_rp2350::clk_sys) / (0b1U << 21U), 0U);
-        sm_config_set_in_shift(&config, false, true, 32U);
-        pio_gpio_init(pio2, Kortlinje::pin::light_sense);
-        gpio_disable_pulls(Kortlinje::pin::light_sense);
-        gpio_set_input_enabled(Kortlinje::pin::light_sense, true);
         gpio_set_drive_strength(Kortlinje::pin::light_sense, gpio_drive_strength::GPIO_DRIVE_STRENGTH_2MA);
-        pio_sm_set_pins_with_mask(pio2, Photocell::sm0, 0U, 1U << Kortlinje::pin::light_sense);
-        pio_sm_set_consecutive_pindirs(pio2, Photocell::sm0, Kortlinje::pin::light_sense, 1U, false);
-        pio_sm_init(pio2, Photocell::sm0, Photocell::offsetE9 + photocell_e9_wrap_target, &config);
-        pio_sm_exec(pio2, Photocell::sm0, pio_encode_mov(pio_src_dest::pio_osr, pio_src_dest::pio_null));
+        pio_sm_init(pio2, Photocell::sm0, Photocell::offset + photocell_e9_offset_poll, &config);
+        pio_sm_put(pio2, Photocell::sm0, Photocell::pollLoops);
+        pio_sm_exec(pio2, Photocell::sm0, pio_encode_pull(false, false));
+        pio_sm_exec(pio2, Photocell::sm0, pio_encode_mov_not(pio_src_dest::pio_x, pio_src_dest::pio_null));
+        pio_sm_set_pins_with_mask(pio2, Photocell::sm0, 0U, 0b1U << Kortlinje::pin::light_sense);
     }
     else
     {
         pio_sm_config config{photocell_program_get_default_config(Photocell::offset)};
-        sm_config_set_in_pins(&config, Kortlinje::pin::light_sense);
         sm_config_set_clkdiv_int_frac8(&config, 0U, 0U);
-        sm_config_set_in_shift(&config, false, true, 32U);
-        pio_gpio_init(pio2, Kortlinje::pin::light_sense);
-        gpio_disable_pulls(Kortlinje::pin::light_sense);
-        gpio_set_input_enabled(Kortlinje::pin::light_sense, true);
+        sm_config_set_jmp_pin(&config, Kortlinje::pin::light_sense);
         pio_sm_init(pio2, Photocell::sm0, Photocell::offset, &config);
-        pio_sm_exec(pio2, Photocell::sm0, pio_encode_set(pio_src_dest::pio_x, 1U));
+        pio_sm_put(pio2, Photocell::sm0, Photocell::holdLoops);
+        pio_sm_exec(pio2, Photocell::sm0, pio_encode_pull(false, false));
     }
-    pio_sm_clear_fifos(pio2, Photocell::sm0);
-    irq_set_exclusive_handler(irq_num_rp2350::PIO2_IRQ_0, &onPio);
+    gpio_set_pulls(Kortlinje::pin::light_sense, false, false);
+    pio_sm_set_consecutive_pindirs(pio2, Photocell::sm0, Kortlinje::pin::light_sense, 1U, false);
+    pio_gpio_init(pio2, Kortlinje::pin::light_sense);
+    irq_set_exclusive_handler(irq_num_rp2350::PIO2_IRQ_0, &onIrq);
     pio_set_irq0_source_enabled(pio2, pio_interrupt_source::pis_sm0_rx_fifo_not_empty, true);
     irq_set_enabled(irq_num_rp2350::PIO2_IRQ_0, true);
     if (detecting)
@@ -91,29 +113,9 @@ void PhotocellExtension::handle()
     }
 }
 
-void PhotocellExtension::cancelAlarm()
-{
-    const alarm_id_t _alarmId{alarmId};
-    if (_alarmId > 0)
-    {
-        alarmId = 0;
-        cancel_alarm(_alarmId);
-    }
-}
-
 bool PhotocellExtension::isDetecting() const { return detecting; }
 
 bool PhotocellExtension::isLit() const { return lit; }
-
-int64_t __time_critical_func(PhotocellExtension::onAlarm)(alarm_id_t id, void *user_data)
-{
-    static_cast<void>(id);
-    static_cast<void>(user_data);
-    alarmId = 0;
-    lit = false;
-    pending = true;
-    return 0LL;
-}
 
 /**
  * @brief Adds Home Assistant discovery entries for photocell activation and illuminance.
@@ -157,23 +159,12 @@ void PhotocellExtension::onHomeAssistant(JsonDocument &discovery, std::string_vi
     }
 }
 
-void __time_critical_func(PhotocellExtension::onPio)()
+void __time_critical_func(PhotocellExtension::onIrq)()
 {
     while (!pio_sm_is_rx_fifo_empty(pio2, Photocell::sm0))
     {
-        if (pio_sm_get(pio2, Photocell::sm0) != 0U)
-        {
-            cancelAlarm();
-            if (!lit)
-            {
-                lit = true;
-                pending = true;
-            }
-        }
-        else if (lit && alarmId <= 0L)
-        {
-            alarmId = add_alarm_in_us(0b1ULL << 25U, &onAlarm, nullptr, true);
-        }
+        lit = pio_sm_get(pio2, Photocell::sm0) != 0U;
+        pending = true;
     }
 }
 
@@ -194,19 +185,18 @@ void PhotocellExtension::setDetection(bool detect)
     detecting = detect;
     pio_sm_set_enabled(pio2, Photocell::sm0, false);
     pio_sm_clear_fifos(pio2, Photocell::sm0);
-    cancelAlarm();
     lit = false;
     if (detecting)
     {
         pio_sm_restart(pio2, Photocell::sm0);
+        pio_sm_clkdiv_restart(pio2, Photocell::sm0);
         if constexpr (Kortlinje::board::type == "RP2350" && Kortlinje::board::revision <= 0xA2U)
         {
-            pio_sm_exec(pio2, Photocell::sm0, pio_encode_mov(pio_src_dest::pio_osr, pio_src_dest::pio_null));
-            pio_sm_exec(pio2, Photocell::sm0, pio_encode_jmp(Photocell::offsetE9 + photocell_e9_wrap_target));
+            pio_sm_exec(pio2, Photocell::sm0, pio_encode_mov_not(pio_src_dest::pio_x, pio_src_dest::pio_null));
+            pio_sm_exec(pio2, Photocell::sm0, pio_encode_jmp(Photocell::offset + photocell_e9_offset_poll));
         }
         else
         {
-            pio_sm_exec(pio2, Photocell::sm0, pio_encode_set(pio_src_dest::pio_x, 1U));
             pio_sm_exec(pio2, Photocell::sm0, pio_encode_jmp(Photocell::offset));
         }
         pio_sm_set_enabled(pio2, Photocell::sm0, true);
